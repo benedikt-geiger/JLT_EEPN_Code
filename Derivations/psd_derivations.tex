@@ -1,0 +1,708 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\newcommand{\Ncd}{N_{\mathrm{CD}}}
+\newcommand{\fsym}{f_{\mathrm{sym}}}
+\newcommand{\ft}{\tilde{f}}
+\newcommand{\note}[1]{\textcolor{blue!60!black}{\small\itshape #1}}
+
+\title{PSD-Herleitungen für EEPN-induzierten Timing-Jitter\\ und Phasenversatz}
+\author{Begleitdokument zu \texttt{Code/experiments/compare\_timing\_jitter\_PSD.m}\\
+und \texttt{Code/experiments/compare\_phase\_offset\_PSD.m}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Dieses Dokument leitet die theoretischen Leistungsdichtespektren (PSDs) her, die
+in den beiden genannten MATLAB-Skripten gegen die Simulation unseres
+``Konventionellen Setups'' geplottet werden. Teil~\ref{sec:timing_jitter}
+(Timing-Jitter) reproduziert Gl.~(13) aus Balducci~et~al.~\cite{balducci2025modeling}
+auf einem alternativen, aus zwei einfachen Bausteinen zusammengesetzten Weg und
+passt sie anschließend an unsere symbolratige Simulationskette an. Teil~\ref{sec:phase_offset}
+(Phasenversatz-Residuum) ist eine vollständig neue Herleitung, da das Paper für diese
+Größe keine PSD angibt. Jeder Schritt ist einzeln motiviert; alle Zwischenergebnisse
+wurden numerisch (Brute-Force-DFT und Monte-Carlo) gegen die jeweilige MATLAB-Implementierung
+geprüft, siehe Abschnitt~\ref{sec:validation}.
+\end{abstract}
+
+\tableofcontents
+
+\section{Notation und Grundannahmen}
+\label{sec:notation}
+
+\begin{itemize}
+  \item $\varphi_\ell$ -- das (unwrapped) LO-Phasenrauschen am Symbolindex $\ell$,
+        abgetastet mit der Symbolrate $\fsym$ (\emph{nicht} der Oversampling-Rate;
+        siehe Abschnitt~\ref{sec:codebase_adaptation} für den Grund).
+  \item $\varphi_\ell$ ist ein zeitdiskreter \emph{Wiener-Prozess}:
+        $\varphi_\ell = \sum_{n\le \ell} \Delta\varphi_n$, mit i.i.d.\ Inkrementen
+        $\Delta\varphi_n \sim \mathcal{N}(0,\sigma_{pn}^2)$ und
+        \begin{equation}
+          \sigma_{pn}^2 = \frac{2\pi\,\Delta\nu}{\fsym},
+          \label{eq:sigma_pn}
+        \end{equation}
+        wobei $\Delta\nu$ die LO-Linienbreite ist (dies ist \texttt{sigma2\_LO\_symbol}
+        im Code).
+  \item $\Ncd$ -- das CD-Memory in Symbolen (\texttt{cfg.CD\_memory}), wie bereits in
+        \texttt{Tex\_Code/\allowbreak tex\_files/\allowbreak 09\_derivation.tex} verwendet. Fenster sind
+        zentriert auf $[\ell-\Ncd/2,\,\ell+\Ncd/2]$; zur Abkürzung definieren wir
+        \begin{equation}
+          M := \frac{\Ncd}{2}
+          \label{eq:M_def}
+        \end{equation}
+        (im Code: \texttt{half = ceil(cfg.CD\_memory/2)}; für unser Referenz-$\Ncd=8872$
+        ist $\Ncd$ gerade, also $M$ ganzzahlig und die Fenster exakt symmetrisch mit
+        $2M+1$ Stützstellen).
+  \item $\ft := f/\fsym$ -- die auf die Symbolrate normierte Frequenz, $\ft\in[-\tfrac12,\tfrac12]$.
+  \item Alle PSDs $S(\ft)$ in diesem Dokument sind zunächst als \emph{digitale} PSDs
+        bezüglich $\ft$ definiert, d.\,h.\ $\operatorname{Var}(x) = \int_{-1/2}^{1/2} S(\ft)\,d\ft$
+        (Standardkonvention für zeitdiskrete Prozesse). Die im Code geplottete
+        PSD pro Hz folgt daraus einfach durch $S_{\mathrm{Hz}}(f) = S(\ft)/\fsym$,
+        siehe die Herleitung in Schritt~\ref{step:density}.
+\end{itemize}
+
+\section{Baustein A: PSD des Wiener-Phasenprozesses}
+\label{sec:building_block_A}
+
+Diese PSD wird in beiden Teilen gebraucht; wir leiten sie einmal her.
+
+\paragraph{Schritt A.1 -- $\varphi$ als gefiltertes weißes Rauschen.}
+Da $\varphi_\ell = \sum_{n\le \ell}\Delta\varphi_n$ eine Kumulativsumme ist, ist
+$\varphi$ das Ergebnis der Filterung von $\Delta\varphi$ mit dem
+\emph{Integrator-Filter} $h_{\mathrm{int}}[n] = u[n]$ (Einheitssprung):
+\begin{equation}
+  \varphi = h_{\mathrm{int}} * \Delta\varphi .
+\end{equation}
+
+\paragraph{Schritt A.2 -- Frequenzgang des Integrators.}
+Die zeitdiskrete Fourier-Transformierte von $u[n]$ ist die bekannte geometrische Reihe
+\begin{equation}
+  H_{\mathrm{int}}(\ft) = \sum_{n=0}^{\infty} e^{-j2\pi \ft n} = \frac{1}{1-e^{-j2\pi\ft}} .
+\end{equation}
+
+\paragraph{Schritt A.3 -- Betragsquadrat.}
+\begin{equation}
+  |H_{\mathrm{int}}(\ft)|^2 = \frac{1}{|1-e^{-j2\pi\ft}|^2}
+  = \frac{1}{2-2\cos(2\pi\ft)}
+  = \frac{1}{4\sin^2(\pi\ft)},
+  \label{eq:integrator_gain}
+\end{equation}
+wobei im letzten Schritt die Identität $1-\cos\theta = 2\sin^2(\theta/2)$ mit
+$\theta = 2\pi\ft$ verwendet wurde.
+
+\paragraph{Schritt A.4 -- PSD des weißen Inkrement-Prozesses.}
+$\Delta\varphi_n$ ist i.i.d.\ mit Varianz $\sigma_{pn}^2$, also
+$S_{\Delta\varphi}(\ft) = \sigma_{pn}^2$ (konstant/``weiß'').
+
+\paragraph{Schritt A.5 -- Kombination (Wiener--Chinčin).}
+Für einen linear gefilterten Prozess gilt $S_y(\ft) = |H(\ft)|^2 S_x(\ft)$. Zusammen mit
+\eqref{eq:integrator_gain}:
+\begin{equation}
+  \boxed{S_\varphi(\ft) = \frac{\sigma_{pn}^2}{4\sin^2(\pi\ft)}}
+  \label{eq:S_phi}
+\end{equation}
+
+\note{Anmerkung: $\varphi$ ist als Wiener-Prozess streng genommen nicht
+station\"ar, sodass \eqref{eq:S_phi} eine ``verallgemeinerte'' PSD ist (dieselbe
+Konvention wie in Gl.~(10) des Papers).\footnote{Mathematisch rigoros wird dies
+durch die Theorie der \emph{Zufallsfunktionen mit station\"aren Zuw\"achsen}
+(``intrinsic'' bzw.\ ``generalized random functions'') gerechtfertigt, deren
+kanonisches Beispiel der Wiener-Prozess ist: A.~N.~Kolmogorov, ``Wienersche
+Spiralen und einige andere interessante Kurven im Hilbertschen Raum,''
+\emph{C.~R.\ (Doklady) Acad.\ Sci.\ URSS}, vol.~26, pp.~115--118, 1940;
+A.~M.~Yaglom, \emph{Correlation Theory of Stationary and Related Random
+Functions}, Vol.~I, Springer, 1987 (Kapitel \"uber Zufallsfunktionen mit
+station\"aren Zuw\"achsen); I.~M.~Gelfand \& N.~Ya.~Vilenkin, \emph{Generalized
+Functions, Vol.~4: Applications of Harmonic Analysis}, Academic Press, 1964
+(PSD als temperierte Distribution statt gew\"ohnlicher Funktion). In der
+angewandten Frequenzmetrologie ist dieselbe Konvention als ``random walk of
+phase''-Rauschen ($S_\varphi(f)\propto 1/f^2$) seit Jahrzehnten Standard: IEEE
+Std~1139-2008, ``IEEE Standard Definitions of Physical Quantities for
+Fundamental Frequency and Time Metrology''; J.~Rutman, ``Characterization of
+Phase and Frequency Instabilities in Precision Frequency Sources,''
+\emph{Proc.\ IEEE}, 66(9), pp.~1048--1075, 1978; D.~B.~Sullivan, D.~W.~Allan,
+D.~A.~Howe, F.~L.~Walls (Hrsg.), ``Characterization of Clocks and
+Oscillators,'' \emph{NIST Technical Note 1337}, 1990. -- Der eigentliche Grund,
+warum das hier sauber funktioniert, ist einfacher als die volle Theorie: Wir
+verwenden $S_\varphi(\ft)$ nie isoliert, sondern immer multipliziert mit einem
+Filter, der bei $\ft=0$ verschwindet ($W(0)=0$ bzw.\ $1-H_\theta(0)=0$, siehe
+Schritt~I.13 bzw.\ II.7--II.8) -- das Produkt ist dann endlich und
+wohldefiniert. Das ist exakt der Mechanismus, den Yaglom's Theorie
+formalisiert: Filterung einer ``intrinsic random function'' mit einem an der
+Singularit\"at verschwindenden Filter liefert einen echten (station\"aren)
+Ausgangsprozess.} Sie ist trotzdem wohldefiniert als
+Grenzwert gefensterter Sch\"atzungen und wurde in dieser Arbeit direkt gegen
+eine Brute-Force-DFT-Berechnung von $\sum_i w_i e^{-j2\pi\ft i}$ verifiziert
+(Abschnitt~\ref{sec:validation}).}
+
+\section{Baustein B: Der Dirichlet-Kern}
+\label{sec:building_block_B}
+
+\paragraph{Wozu dieser Baustein.}
+Sowohl der Slope-Sch\"atzer $a^{(1)}$ (Teil~\ref{sec:timing_jitter}) als auch der
+gleitende Mittelwert $\theta$ (Teil~\ref{sec:phase_offset}) sind FIR-Filter, die
+$\varphi$ auf einem endlichen, symmetrischen Fenster von $2M+1$ Abtastwerten
+gewichten -- im ersten Fall mit den Gewichten $i$ (Teil~I), im zweiten Fall mit
+lauter gleichen Gewichten $1$ (Teil~II). Der Frequenzgang eines \emph{ungewichteten},
+gleichf\"ormigen Rechteckfensters dieser Breite ist ein klassisches Objekt der
+Fourier-Analysis, der sogenannte \emph{Dirichlet-Kern} -- benannt nach seinem
+Auftreten bei den Partialsummen von Fourier-Reihen (dort bestimmt er u.\,a.\ das
+Gibbs-Ph\"anomen an Sprungstellen). Er taucht ebenso als ``Array-Faktor'' eines
+gleichf\"ormig gewichteten Antennenarrays oder allgemein \"uberall dort auf, wo ein
+Signal ohne zus\"atzliche Fensterfunktion auf endliche L\"ange abgeschnitten wird.
+Wir leiten ihn hier einmal in reeller Form her (Schritt~B.1--B.3) und stellen dann
+in Schritt~B.4 den Bezug zur komplexen Exponentialsumme her, die wir in
+Teil~\ref{sec:timing_jitter} und~\ref{sec:phase_offset} tats\"achlich brauchen. Da
+wir ihn in Teil~\ref{sec:timing_jitter} noch nach $x$ differenzieren m\"ussen, ist
+die reelle Kosinus-Form der bequemere Ausgangspunkt.
+
+\paragraph{Schritt B.1 -- Definition.}
+\begin{equation}
+  D_M(x) := \sum_{i=-M}^{M} \cos(ix) .
+  \label{eq:D_M_def}
+\end{equation}
+Anschaulich: $D_M(x)$ ist die Summe von $2M+1$ Kosinus-Schwingungen der Frequenzen
+$0,\pm1,\pm2,\dots,\pm M$ (in $x$), ausgewertet an der Stelle $x$. F\"ur $x=0$
+addieren sich alle Terme konstruktiv zu $D_M(0)=2M+1$ (dem Maximum); f\"ur wachsendes
+$x$ geraten die $2M+1$ Schwingungen zunehmend außer Phase, und $D_M(x)$ oszilliert
+mit abklingenden Nebenmaxima -- die typische ``Sinc-\"ahnliche'' Form, die man von
+der Fourier-Transformierten eines Rechteckfensters erwartet.
+
+\paragraph{Schritt B.2 -- Teleskopierender Trick.}
+Um die Summe~\eqref{eq:D_M_def} geschlossen auszuwerten, multiplizieren wir mit
+$2\sin(x/2)$ und wenden auf jeden einzelnen Summanden die
+Produkt-zu-Summe-Identit\"at $2\sin(a)\cos(b) = \sin(a+b) - \sin(a-b)$ mit $a=x/2$,
+$b=ix$ an:
+\begin{equation}
+  2\sin(x/2)\cos(ix) = \sin\!\Big(\big(i+\tfrac12\big)x\Big) - \sin\!\Big(\big(i-\tfrac12\big)x\Big)
+  =: f(i) - f(i-1),
+  \label{eq:B2_term}
+\end{equation}
+wobei wir zur Abk\"urzung $f(i):=\sin\!\big((i+\tfrac12)x\big)$ definieren. Jeder
+Summand von $2\sin(x/2)D_M(x)=\sum_{i=-M}^M[f(i)-f(i-1)]$ ist also selbst eine
+Differenz aufeinanderfolgender Werte von $f$ -- eine \emph{Teleskopsumme}. Um das
+konkret zu sehen, schreiben wir die Summe f\"ur $M=2$ aus (f\"unf Summanden):
+\begin{equation}
+  \begin{aligned}
+    i=-2:&\quad f(-2)-f(-3) \\
+    i=-1:&\quad f(-1)-f(-2) \\
+    i=0:&\quad f(0)-f(-1) \\
+    i=1:&\quad f(1)-f(0) \\
+    i=2:&\quad f(2)-f(1)
+  \end{aligned}
+\end{equation}
+Jeder Wert $f(-2),f(-1),f(0),f(1)$ erscheint genau zweimal mit entgegengesetztem
+Vorzeichen (einmal als ``$+f(i)$'' in seiner eigenen Zeile, einmal als ``$-f(i)$''
+in der Zeile von $i+1$) und f\"allt beim Aufsummieren weg. \"Ubrig bleiben nur der
+positive Teil der \emph{letzten} Zeile, $f(2)$, und der negative Teil der
+\emph{ersten} Zeile, $-f(-3)$. F\"ur allgemeines $M$ gilt also
+\begin{equation}
+  \sum_{i=-M}^{M}\big[f(i)-f(i-1)\big] = f(M) - f(-M-1).
+  \label{eq:telescope_general}
+\end{equation}
+Mit $f(M)=\sin\!\big((M+\tfrac12)x\big)$ und $f(-M-1)=\sin\!\big((-M-\tfrac12)x\big)
+= -\sin\!\big((M+\tfrac12)x\big)$ (da $\sin$ ungerade ist) wird
+\eqref{eq:telescope_general} zu
+\begin{equation}
+  2\sin(x/2)\,D_M(x) = \sin\!\Big(\big(M+\tfrac12\big)x\Big) - \Big({-}\sin\!\big(\big(M+\tfrac12\big)x\big)\Big)
+  = 2\sin\!\Big(\big(M+\tfrac12\big)x\Big).
+  \label{eq:B2_result}
+\end{equation}
+
+\paragraph{Schritt B.3 -- Geschlossene Form.}
+Division durch $2\sin(x/2)$ liefert den (reellen) Dirichlet-Kern:
+\begin{equation}
+  \boxed{D_M(x) = \frac{\sin\!\big((M+\tfrac12)x\big)}{\sin(x/2)}}
+  \label{eq:dirichlet}
+\end{equation}
+\emph{Probe f\"ur $M=1$:} Aus der Definition~\eqref{eq:D_M_def} direkt,
+$D_1(x)=\cos(-x)+\cos(0)+\cos(x)=1+2\cos x$. Aus der geschlossenen Form,
+$D_1(x)=\sin(1.5x)/\sin(0.5x)$; mit $\sin(1.5x)=\sin(x+0.5x)=\sin x\cos(0.5x)+\cos
+x\sin(0.5x)$ und $\sin x = 2\sin(0.5x)\cos(0.5x)$ ergibt sich nach K\"urzen
+$D_1(x) = 2\cos^2(0.5x)+\cos x = (1+\cos x)+\cos x = 1+2\cos x$ -- beide Wege
+stimmen \"uberein. \note{Diese Probe sowie \eqref{eq:dirichlet} selbst wurden
+zus\"atzlich f\"ur $M$ bis $50$ numerisch gegen die direkte Summe
+\eqref{eq:D_M_def} verifiziert.}
+
+Der Dirichlet-Kern hat sein Maximum $D_M(0)=2M+1$ bei $x=0$ (Hauptkeule) und f\"allt
+mit wachsendem $|x|$ auf oszillierende, abklingende Nebenkeulen ab, deren erste
+Nullstelle bei $x=2\pi/(2M+1)$ liegt -- die Breite der Hauptkeule skaliert also wie
+$1/M$. Genau diese Breite bestimmt sp\"ater, wie fein ein Welch-Fenster in
+\texttt{compare\_timing\_jitter\_PSD.m}/\texttt{compare\_phase\_offset\_PSD.m}
+aufgel\"ost sein muss, um die PSD nicht zu verschmieren.
+
+\paragraph{Schritt B.4 -- Bezug zur komplexen Exponentialsumme.}
+In Teil~\ref{sec:timing_jitter} und~\ref{sec:phase_offset} brauchen wir eigentlich
+nicht $D_M(x)$ selbst, sondern die zeitdiskrete Fourier-Transformierte
+$\sum_{i=-M}^M e^{-j2\pi\ft i}$ des Fensters, ausgewertet bei $x=2\pi\ft$. Wir zeigen,
+dass beide identisch sind. Mit der Euler-Formel:
+\begin{equation}
+  \sum_{i=-M}^{M} e^{-j2\pi\ft i}
+  = \underbrace{\sum_{i=-M}^{M}\cos(2\pi\ft i)}_{=\,D_M(2\pi\ft)}
+  \;-\; j\underbrace{\sum_{i=-M}^{M}\sin(2\pi\ft i)}_{=\,0} .
+  \label{eq:complex_to_real}
+\end{equation}
+Der Sinus-Anteil verschwindet, weil sich in der symmetrischen Summe jedes Paar
+$i,-i$ exakt aufhebt ($\sin(2\pi\ft i)+\sin(-2\pi\ft i)=0$, da $\sin$ ungerade ist)
+und der $i=0$-Term ohnehin $\sin(0)=0$ beitr\"agt -- denselben Symmetrie-Trick
+wenden wir in Schritt~I.4 nochmals auf ein \emph{gewichtetes} Fenster an, dort mit
+umgekehrtem Ergebnis (der Kosinus- statt der Sinus-Anteil verschwindet, da die
+Gewichte $i$ selbst ungerade sind). Damit gilt
+\begin{equation}
+  \boxed{\sum_{i=-M}^{M} e^{-j2\pi\ft i} = D_M(2\pi\ft) = \frac{\sin\!\big((2M+1)\pi\ft\big)}{\sin(\pi\ft)}}
+  \label{eq:dirichlet_complex}
+\end{equation}
+(im letzten Schritt $x=2\pi\ft$ in \eqref{eq:dirichlet} eingesetzt, $x/2=\pi\ft$).
+Dies ist direkt der Frequenzgang eines \emph{ungewichteten} Boxcar-Fensters der
+Breite $2M+1$ -- die Gr\"o\ss e, die wir in Schritt~II.3 f\"ur den gleitenden
+Mittelwert $\theta$ brauchen (dort noch durch $2M+1$ geteilt, damit der Filter den
+Gleichanteil unver\"andert durchl\"asst) und die wir in Schritt~I.5 nach $x$
+differenzieren, um den \emph{gewichteten} Fall (Gewichte $i$ statt $1$) daraus
+abzuleiten.
+
+\section{Teil I: PSD des Timing-Jitters}
+\label{sec:timing_jitter}
+
+\subsection{Der Fenster-Regressions-Slope-Sch\"atzer als FIR-Filter}
+
+\paragraph{Schritt I.1 -- Definition (vgl.\ Gl.~(4) im Paper, \texttt{private/windowed\_linear\_fit.m}).}
+F\"ur ein um $\ell$ zentriertes, symmetrisches Fenster $i=-M,\dots,M$ vereinfacht sich
+die gew\"ohnliche Kleinste-Quadrate-Geradenanpassung $\varphi_{\ell+i}\approx a^{(0)} + a^{(1)}i$
+(da $\sum_i i = 0$ f\"ur ein symmetrisches Fenster) auf die entkoppelte Steigung
+\begin{equation}
+  a_\ell^{(1)} = \frac{\sum_{i=-M}^{M} i\,\varphi_{\ell+i}}{\sum_{i=-M}^{M} i^2} .
+  \label{eq:a1_def}
+\end{equation}
+
+\paragraph{Schritt I.2 -- Als FIR-Filter geschrieben.}
+Gleichung~\eqref{eq:a1_def} ist eine gewichtete Summe von $\varphi$-Werten, also ein
+linearer Filter:
+\begin{equation}
+  a_\ell^{(1)} = \sum_{i=-M}^{M} w_i\,\varphi_{\ell+i}, \qquad
+  w_i := \frac{i}{S_2}, \qquad
+  S_2 := \sum_{i=-M}^{M} i^2 .
+  \label{eq:w_i_def}
+\end{equation}
+
+\paragraph{Schritt I.3 -- $S_2$ geschlossen.}
+Mit der bekannten Summenformel $\sum_{i=1}^{M} i^2 = \tfrac{1}{6}M(M+1)(2M+1)$ und
+Verdopplung f\"ur die symmetrische Summe (der $i=0$-Term tr\"agt nicht bei):
+\begin{equation}
+  S_2 = \frac{M(M+1)(2M+1)}{3} .
+  \label{eq:S2}
+\end{equation}
+
+\subsection{Frequenzgang des Gewichtsfilters}
+
+\paragraph{Schritt I.4 -- Nur der Sinusanteil \"uberlebt.}
+\label{step:odd_cancel}
+Der Frequenzgang ist $W(\ft) = \sum_i w_i e^{-j2\pi\ft i} = \sum_i w_i\cos(2\pi\ft i)
+- j\sum_i w_i \sin(2\pi\ft i)$. Da $w_i = i/S_2$ \emph{ungerade} in $i$ ist und
+$\cos(2\pi\ft i)$ \emph{gerade}, ist das Produkt ungerade und die Summe \"uber das
+symmetrische Fenster verschwindet: $\sum_i w_i\cos(2\pi\ft i)=0$. Es bleibt
+\begin{equation}
+  W(\ft) = -\frac{j}{S_2}\sum_{i=-M}^{M} i\sin(2\pi\ft i) .
+  \label{eq:W_step1}
+\end{equation}
+
+\paragraph{Schritt I.5 -- $\sum i\sin(ix)$ durch Differenzieren des Dirichlet-Kerns.}
+Aus $D_M(x)=\sum_i \cos(ix)$ (Schritt~B.1) folgt durch Ableiten nach $x$:
+\begin{equation}
+  D_M'(x) = \sum_{i=-M}^{M} (-i)\sin(ix) \quad\Longrightarrow\quad
+  \sum_{i=-M}^{M} i\sin(ix) = -D_M'(x).
+  \label{eq:diff_dirichlet}
+\end{equation}
+Mit der Quotientenregel auf \eqref{eq:dirichlet}:
+\begin{equation}
+  D_M'(x) = \frac{(M+\tfrac12)\cos\!\big((M+\tfrac12)x\big)\sin(x/2)
+             - \sin\!\big((M+\tfrac12)x\big)\cdot\tfrac12\cos(x/2)}{\sin^2(x/2)} .
+  \label{eq:dirichlet_deriv}
+\end{equation}
+
+\paragraph{Schritt I.6 -- Substitution $x=2\pi\ft$, $\theta:=\pi\ft$.}
+Mit $x/2=\theta$ und $(M+\tfrac12)x = (2M+1)\theta$ wird
+\eqref{eq:diff_dirichlet}--\eqref{eq:dirichlet_deriv} zu
+\begin{equation}
+  \sum_{i=-M}^{M} i\sin(2\pi\ft i)
+  = \frac{\tfrac12\sin\!\big((2M+1)\theta\big)\cos\theta
+    - \tfrac{2M+1}{2}\cos\!\big((2M+1)\theta\big)\sin\theta}{\sin^2\theta} .
+  \label{eq:sum_isin_raw}
+\end{equation}
+
+\paragraph{Schritt I.7 -- Vereinfachung mit Produkt-zu-Summe-Identit\"aten.}
+Mit $\sin((2M{+}1)\theta)\cos\theta = \tfrac12[\sin(2(M{+}1)\theta)+\sin(2M\theta)]$ und
+$\cos((2M{+}1)\theta)\sin\theta = \tfrac12[\sin(2(M{+}1)\theta)-\sin(2M\theta)]$
+(beide wieder Produkt-zu-Summe) setzt man in \eqref{eq:sum_isin_raw} ein und fasst
+zusammen (Zwischenschritte: Ausmultiplizieren, Terme mit $\sin(2M\theta)$ und
+$\sin(2(M{+}1)\theta)$ gruppieren):
+\begin{equation}
+  \boxed{\sum_{i=-M}^{M} i\sin(2\pi\ft i) = \frac{\operatorname{num}(\theta)}{\sin^2\theta}},
+  \qquad
+  \operatorname{num}(\theta) := \tfrac12\Big[(M+1)\sin(2M\theta) - M\sin\big(2(M{+}1)\theta\big)\Big].
+  \label{eq:sum_isin_final}
+\end{equation}
+\note{Diese Identität wurde f\"ur $M\in\{3,5,8,\dots,50\}$ und mehrere $\ft$
+numerisch gegen die direkte Summe $\sum_i i\sin(2\pi\ft i)$ verifiziert (exakte
+\"Ubereinstimmung bis auf Maschinengenauigkeit).}
+
+\subsection{Zusammensetzen der PSD}
+
+\paragraph{Schritt I.8 -- Betragsquadrat des Filters.}
+Aus \eqref{eq:W_step1} und \eqref{eq:sum_isin_final}:
+\begin{equation}
+  |W(\ft)|^2 = \frac{1}{S_2^2}\left(\frac{\operatorname{num}(\theta)}{\sin^2\theta}\right)^{\!2} .
+  \label{eq:W_squared}
+\end{equation}
+
+\paragraph{Schritt I.9 -- Kombination mit Baustein A.}
+Mit dem Filtersatz $S_{a^{(1)}}(\ft) = |W(\ft)|^2 S_\varphi(\ft)$ und \eqref{eq:S_phi}:
+\begin{equation}
+  S_{a^{(1)}}(\ft) = \frac{1}{S_2^2}\left(\frac{\operatorname{num}(\theta)}{\sin^2\theta}\right)^{\!2}
+  \cdot \frac{\sigma_{pn}^2}{4\sin^2\theta}
+  = \frac{\sigma_{pn}^2}{4 S_2^2}\cdot\frac{\operatorname{num}(\theta)^2}{\sin^6\theta} .
+  \label{eq:S_a1_final}
+\end{equation}
+
+\paragraph{Schritt I.10 -- $S_2^2$ als $B(M)$ identifizieren.}
+Mit \eqref{eq:S2}: $S_2 = \tfrac13 M(M+1)(2M+1) = \tfrac13(2M^3+3M^2+M)$, also
+\begin{equation}
+  S_2^2 = \frac{(2M^3+3M^2+M)^2}{9} =: B(M).
+  \label{eq:B_def}
+\end{equation}
+Damit ist \eqref{eq:S_a1_final} identisch zu Gl.~(13) aus~\cite{balducci2025modeling}
+(mit $\Ncd\to M$, $f_{\mathrm{sam}}\to\fsym$, $\sigma_{pn}\to\sigma_{pn,\mathrm{sym}}$,
+siehe Abschnitt~\ref{sec:codebase_adaptation}) -- eine unabhängige Herleitung desselben
+Resultats über gefilterte Prozesse statt der Z-Transformations-Methode aus Appendix~C
+des Papers.
+
+\subsection{Anpassung an unsere Codebase}
+\label{sec:codebase_adaptation}
+
+Das Paper leitet \eqref{eq:S_a1_final} f\"ur eine Fensterregression direkt auf der
+\emph{oversampled} Phase $\varphi$ (Abtastrate $f_{\mathrm{sam}}$) her. Unsere
+Simulationskette (\texttt{private/windowed\_linear\_fit.m}, der Kern hinter
+\texttt{calculate\_EEPN\_distortion\_power\_timing\_recovery.m} und
+\texttt{timing\_recovery.m}) tastet \texttt{Rx\_phi} zuerst auf die Symbolrate
+\emph{herunter} und f\"uhrt die Fensterregression erst danach aus, mit
+Fensterhalbbreite $M=\Ncd/2$ in \emph{Symbol}-Indizes statt Oversampled-Sample-Indizes.
+
+Ein auf feste Zeitpunkte heruntergetastetes Wiener-Inkrement bleibt exakt ein
+Wiener-Prozess -- die einzige \"Anderung ist, dass die Schrittvarianz an den
+Abtastpunkten neu $\sigma_{pn,\mathrm{sym}}^2 = 2\pi\Delta\nu/\fsym$ betr\"agt
+\eqref{eq:sigma_pn}, unabh\"angig vom Oversampling-Faktor (die gesamte Herleitung in
+Abschnitt~\ref{sec:building_block_A}--\ref{sec:timing_jitter} h\"angt an keiner
+Stelle von der Abtastrate ab, au\ss er \"uber $\sigma_{pn}^2$ selbst). Die Herleitung
+gilt also \emph{unver\"andert}, wenn man durchg\"angig $f_{\mathrm{sam}}\to\fsym$,
+$\sigma_{pn}^2\to\sigma_{pn,\mathrm{sym}}^2$, $\Ncd\to M=\Ncd/2$ substituiert -- das
+ist \texttt{sigma2\_LO\_symbol} und \texttt{half} im Code.
+
+\subsection{Dichte-Umrechnung: normierte Frequenz $\to$ Hz}
+\label{step:density}
+
+\paragraph{Schritt I.11.}
+$S_{a^{(1)}}(\ft)$ ist eine Dichte bez\"uglich $\ft$: $\operatorname{Var}(a^{(1)}) =
+\int_{-1/2}^{1/2} S_{a^{(1)}}(\ft)\,d\ft$. Mit $f=\ft\cdot\fsym$, also $df=\fsym\,d\ft$,
+muss die Dichte bez\"uglich $f$ durch $\fsym$ geteilt werden, damit
+$\int_{-\fsym/2}^{\fsym/2} S_{a^{(1)},\mathrm{Hz}}(f)\,df$ denselben Wert liefert:
+\begin{equation}
+  S_{a^{(1)},\mathrm{Hz}}(f) = \frac{S_{a^{(1)}}(\ft)}{\fsym} .
+  \label{eq:density_conversion}
+\end{equation}
+Das ist der \texttt{/fsym}-Term am Ende von \texttt{theoretical\_timing\_jitter\_psd.m}.
+
+\subsection{Taylor-Entwicklung nahe $\ft=0$}
+\label{sec:taylor_timing}
+
+Bei $\ft=0$ ist \eqref{eq:S_a1_final} ein $0/0$-Ausdruck ($\sin\theta\to0$ im Nenner
+\emph{und} $\operatorname{num}(\theta)\to0$, siehe Schritt~I.4: die Summe $\sum i\cos(\cdot)$
+verschwindet ohnehin, und bei $\ft=0$ fallen auch $\sin$-Terme weg). Für eine numerisch
+stabile Auswertung nahe $\ft=0$ wird eine Taylor-Entwicklung ben\"otigt.
+
+\paragraph{Schritt I.12 -- Reihenentwicklung von $\operatorname{num}(\theta)$.}
+Mit $\sin(z) = z - z^3/6 + z^5/120 - \dots$ f\"ur $z=2M\theta$ bzw.\ $z=2(M{+}1)\theta$:
+Der lineare Term in $\operatorname{num}(\theta)$ verschwindet exakt (die $O(\theta)$-Anteile
+heben sich, wie in Schritt~I.4 erwartet). Der f\"uhrende nichttriviale Term ist kubisch:
+\begin{equation}
+  \operatorname{num}(\theta) = \frac{2}{3}M(M+1)(2M+1)\,\theta^3 + O(\theta^5).
+  \label{eq:num_taylor}
+\end{equation}
+
+\paragraph{Schritt I.13 -- F\"uhrender Grenzwert bei $\ft=0$.}
+Mit $S_2=\tfrac13 M(M+1)(2M+1)$ ist $\tfrac49 M^2(M+1)^2(2M+1)^2 = 4S_2^2$, sodass
+das Quadrat des kubischen Terms aus \eqref{eq:num_taylor}, geteilt durch
+$\sin^6\theta\approx\theta^6$, den $\theta$-unabh\"angigen Grenzwert
+$\operatorname{num}(\theta)^2/\sin^6\theta \to \tfrac49 M^2(M+1)^2(2M+1)^2 = 4S_2^2$
+liefert:
+\begin{equation}
+  S_{a^{(1)}}(0) = \frac{\sigma_{pn}^2}{4S_2^2}\cdot 4S_2^2 = \sigma_{pn}^2
+  \quad\Longrightarrow\quad
+  S_{a^{(1)},\mathrm{Hz}}(0) = \frac{\sigma_{pn}^2}{\fsym} ,
+  \label{eq:peak_value}
+\end{equation}
+d.\,h.\ der Spitzenwert bei $\ft=0$ ist exakt $\sigma_{pn}^2/\fsym$ -- \emph{nicht}
+$\sigma_{pn}^2/(B\cdot\fsym)$, wie eine naive Übertragung des Vorfaktors aus
+\eqref{eq:S_a1_final} nahelegen w\"urde.
+
+\paragraph{Schritt I.14 -- Quadratischer Korrekturkoeffizient.}
+Der n\"achste Term ergibt sich aus dem $\theta^5$-Anteil von $\operatorname{num}(\theta)$
+(ein weiterer Term in der Sinus-Reihe, analog zu Schritt~I.12, hier nicht
+ausgeschrieben) kombiniert mit der $\theta^2$-Korrektur aus $\sin^6\theta \approx
+\theta^6(1-\theta^2)$ -- elementare, aber l\"angliche Algebra. Das Ergebnis wurde
+\emph{numerisch} bestimmt, indem ein quadratisches Polynom in $\theta^2$ an die
+exakte ``far''-Formel \eqref{eq:S_a1_final} angepasst wurde (diese Formel selbst ist
+f\"ur kleine $\theta$ numerisch unproblematisch auszuwerten, siehe
+Abschnitt~\ref{sec:validation}):
+\begin{equation}
+  \boxed{\frac{S_{a^{(1)}}(\ft)}{S_{a^{(1)}}(0)} \approx 1 - \frac{4M^2+4M-3}{5}\,\theta^2,
+  \qquad \theta=\pi\ft \ll \tfrac{1}{M}.}
+  \label{eq:taylor_final_timing}
+\end{equation}
+\note{\textbf{Korrektur gegen\"uber dem bisherigen Code:} Die urspr\"ungliche
+Implementierung (\"ubernommen aus
+\texttt{KnowledgeDataBase/EEPN\_distortion\_distribution\_power/PSD\_timing\_offset.m})
+verwendete den Koeffizienten $(3M^2+3M-1)/5$. Der Polynom-Fit an die exakte Formel
+wurde f\"ur $M\in\{5,10,20,50,100\}$ wiederholt: $(4M^2+4M-3)/5$ trifft den gefitteten
+Wert auf $0.2\,\%$ (konsistent \"uber alle getesteten $M$), w\"ahrend
+$(3M^2+3M-1)/5$ um durchg\"angig $33\,\%$ daneben liegt. \eqref{eq:taylor_final_timing}
+ist der korrigierte Ausdruck und wurde in \texttt{compare\_timing\_jitter\_PSD.m}
+entsprechend gefixt.}
+
+Damit lautet die Schwellenwert-Regel im Code $\theta_{\mathrm{max}} \propto 1/M$
+(nicht ein fester Wert wie $10^{-4}$): \texttt{threshold~=~min(1e-4,~0.1/N)}.
+
+\subsection{Umrechnung in physikalische Einheiten}
+\label{sec:physical_units}
+
+\paragraph{Schritt I.15 -- Von der Steigung zur instantanen Kreisfrequenz.}
+$a_\ell^{(1)}$ ist eine Steigung in $\mathrm{rad}$ pro \emph{Symbolindex}. Die
+entsprechende Kreisfrequenz (rad/s) folgt durch Multiplikation mit der Rate, mit der
+der Index fortschreitet:
+\begin{equation}
+  \omega_\ell = a_\ell^{(1)} \cdot \fsym \quad [\mathrm{rad/s}].
+\end{equation}
+
+\paragraph{Schritt I.16 -- Von der Kreisfrequenz zum Timing-Offset.}
+Nach Gl.~(7) des Papers ist der physikalische Timing-Fehler $\tau[\mathrm{s}] =
+\beta_2\,l\,\omega_\ell$ (die Gruppenlaufzeit-Steigung der CD, $\tau_{\mathrm{gr}}(f)=
+\beta_2 l f$, angewandt auf die lokale Frequenzsteigung). Einsetzen:
+\begin{equation}
+  \boxed{\tau[\mathrm{s}] = \beta_2\, l\, \fsym\, a^{(1)}} ,
+  \qquad
+  \tau[\mathrm{UI}] = \tau[\mathrm{s}]\cdot\fsym = \beta_2\, l\, \fsym^2\, a^{(1)} .
+  \label{eq:tau_conversion}
+\end{equation}
+
+\paragraph{Schritt I.17 -- PSD-Umrechnung.}
+Da die Umrechnung linear ist, skaliert die PSD mit dem Quadrat des Vorfaktors:
+\begin{equation}
+  S_{\tau,\mathrm{s}}(f) = (\beta_2 l \fsym)^2\, S_{a^{(1)},\mathrm{Hz}}(f), \qquad
+  S_{\tau,\mathrm{UI}}(f) = (\beta_2 l \fsym^2)^2\, S_{a^{(1)},\mathrm{Hz}}(f).
+  \label{eq:tau_psd}
+\end{equation}
+Dies ist \texttt{conv\_seconds} im Code.
+
+\subsection{Varianz als Parseval-Korollar}
+\label{sec:parseval_timing}
+
+\paragraph{Schritt I.18.}
+Da $S_{a^{(1)}}(\ft)$ als PSD bez\"uglich $\ft$ definiert ist, liefert das
+Parseval-Theorem sofort
+\begin{equation}
+  \operatorname{Var}(a^{(1)}) = \int_{-1/2}^{1/2} S_{a^{(1)}}(\ft)\,d\ft .
+  \label{eq:parseval_timing}
+\end{equation}
+Dieses Integral l\"asst sich geschlossen auswerten (nicht in diesem Dokument
+hergeleitet -- Gl.~(11)--(12) im Paper erhalten dasselbe Resultat \"uber die
+Inkrement-Darstellung, Appendix~B) und liefert unter derselben Substitution
+$\Ncd\to M$, $\sigma_{pn}\to\sigma_{pn,\mathrm{sym}}$:
+\begin{equation}
+  \operatorname{Var}(a^{(1)}) = K^2(M)\,\sigma_{pn,\mathrm{sym}}^2, \qquad
+  K^2(M) = \frac{\tfrac{1}{15}M(2M+1)(2M^3+4M^2+3M+1)}{\tfrac19(2M^3+3M^2+M)^2} .
+  \label{eq:K2}
+\end{equation}
+Dass \eqref{eq:parseval_timing} und \eqref{eq:K2} tats\"achlich \"ubereinstimmen, wurde
+sowohl durch direkte Monte-Carlo-Simulation eines Fensterfits ($M=30$: Verh\"altnis
+$0.999$) als auch durch numerische Integration der hier hergeleiteten PSD
+($M=4436$: Verh\"altnis $0.96$--$1.00$ je nach Gitteraufl\"osung) best\"atigt, siehe
+Abschnitt~\ref{sec:validation}.
+
+\section{Teil II: PSD des Phasenversatz-Residuums}
+\label{sec:phase_offset}
+
+Im Gegensatz zu Teil~\ref{sec:timing_jitter} liefert das Paper f\"ur diese Gr\"o\ss e
+\emph{keine} PSD (nur Varianzvergleiche, Gl.~(16)--(17)). Diese Herleitung ist daher
+vollst\"andig neu, folgt aber demselben Baukasten-Prinzip.
+
+\subsection{Definition}
+
+\paragraph{Schritt II.1 -- $\theta_\ell$ als gleitender Mittelwert (Gl.~(5) im Paper,
+\texttt{CPR.m}'s \texttt{'phase\_based'}-Modus).}
+\begin{equation}
+  \theta_\ell = \frac{1}{2M+1}\sum_{i=-M}^{M} \varphi_{\ell+i}
+  \qquad\big(\texttt{movmean(Rx\_phi\_symbols, cfg.CD\_memory+1)}\big).
+  \label{eq:theta_def}
+\end{equation}
+
+\paragraph{Schritt II.2 -- Das interessierende Residuum.}
+\begin{equation}
+  r_\ell := \varphi_\ell - \theta_\ell
+  \label{eq:r_def}
+\end{equation}
+-- die nach Abzug des gleitenden Mittels verbleibende Phasenrauschkomponente
+(im Code: der tats\"achliche Restfehler nach CPR-artiger Kompensation).
+
+\subsection{$\theta$ als Boxcar-Filter}
+
+\paragraph{Schritt II.3.}
+Gleichung~\eqref{eq:theta_def} ist ein FIR-Filter mit \emph{konstanten} Gewichten
+$1/(2M+1)$ auf $\varphi$. Sein Frequenzgang ist damit einfach die
+Exponentialsumme aus Baustein~B, Gl.~\eqref{eq:dirichlet_complex}, geteilt durch
+die Fensterbreite $2M+1$ (Normierung auf Gleichanteil-Verst\"arkung $1$):
+\begin{equation}
+  \boxed{H_\theta(\ft) = \frac{1}{2M+1}\sum_{i=-M}^{M} e^{-j2\pi\ft i}
+  = \frac{\sin\!\big((2M+1)\pi\ft\big)}{(2M+1)\sin(\pi\ft)}}
+  \label{eq:H_theta}
+\end{equation}
+(reellwertig, da das Fenster symmetrisch/gerade ist -- anders als in
+Teil~\ref{sec:timing_jitter}, wo die \emph{ungeraden} Gewichte $i$ einen rein
+imagin\"aren Frequenzgang ergaben).
+
+\subsection{Residuum-Filter und PSD}
+
+\paragraph{Schritt II.4 -- Frequenzgang des Residuums.}
+Aus $r = \varphi - \theta = (\delta - h_\theta)*\varphi$ (mit $\delta$ dem
+Einheitsimpuls) folgt
+\begin{equation}
+  H_r(\ft) = 1 - H_\theta(\ft) .
+\end{equation}
+
+\paragraph{Schritt II.5 -- PSD.}
+Mit Baustein~A (Gl.~\eqref{eq:S_phi}):
+\begin{equation}
+  \boxed{S_r(\ft) = \big|1-H_\theta(\ft)\big|^2\,\frac{\sigma_{pn,\mathrm{sym}}^2}{4\sin^2(\pi\ft)}}
+  \label{eq:S_r}
+\end{equation}
+(bereits mit der Symbolraten-Substitution aus Abschnitt~\ref{sec:codebase_adaptation}
+eingesetzt, da $\theta_\ell$ ohnehin direkt auf der symbolratigen \texttt{Rx\_phi}
+definiert ist -- hier gibt es keinen Zwischenschritt \"uber eine Oversampled-Variante
+wie in Teil~\ref{sec:timing_jitter}).
+
+\subsection{Taylor-Entwicklung nahe $\ft=0$}
+\label{sec:taylor_phase}
+
+Hier liegt die numerische Herausforderung anders als in
+Abschnitt~\ref{sec:taylor_timing}: $H_\theta(\ft)\to1$ f\"ur $\ft\to0$ (das Boxcar-Filter
+l\"asst Gleichanteil unged\"ampft durch), sodass $1-H_\theta(\ft)$ eine Differenz zweier
+nahezu gleicher $O(1)$-Zahlen ist.
+
+\paragraph{Schritt II.6 -- Reihenentwicklung von $H_\theta$.}
+Mit $\sin(z)=z-z^3/6+\dots$ f\"ur $z=(2M{+}1)\pi\ft$ und $z=\pi\ft$ in
+\eqref{eq:H_theta}:
+\begin{align}
+  \sin\big((2M{+}1)\pi\ft\big) &= (2M{+}1)\pi\ft\Big[1-\tfrac{(2M+1)^2(\pi\ft)^2}{6}+O(\ft^4)\Big], \\
+  \sin(\pi\ft) &= \pi\ft\Big[1-\tfrac{(\pi\ft)^2}{6}+O(\ft^4)\Big].
+\end{align}
+Das Verh\"altnis (Division der Klammern, Kehrwert-Reihe $1/(1-a)\approx1+a$):
+\begin{align}
+  H_\theta(\ft) &\approx 1 - \frac{(2M+1)^2-1}{6}(\pi\ft)^2 + O(\ft^4) \notag\\
+  &= 1 - \frac{4M^2+4M}{6}(\pi\ft)^2 + O(\ft^4)
+  = 1 - \frac{2M(M+1)}{3}(\pi\ft)^2 + O(\ft^4).
+  \label{eq:H_theta_taylor}
+\end{align}
+
+\paragraph{Schritt II.7 -- Ergebnis.}
+\begin{equation}
+  \boxed{1-H_\theta(\ft) \approx \frac{2}{3}M(M+1)\,\theta^2, \qquad \theta=\pi\ft \ll \frac{1}{M}.}
+  \label{eq:one_minus_H_taylor}
+\end{equation}
+\note{Numerisch gepr\"uft f\"ur $M\in\{5,10,20,50,100\}$: das an die exakte Formel
+\eqref{eq:H_theta} angepasste quadratische Polynom trifft $\tfrac23 M(M+1)$ auf
+vier Nachkommastellen (Verh\"altnis $1.0000$ in allen F\"allen). Dieser Koeffizient
+ist -- anders als in Teil~\ref{sec:timing_jitter} -- beim ersten Versuch korrekt
+gewesen.}
+
+\paragraph{Schritt II.8 -- PSD nahe null.}
+Einsetzen von \eqref{eq:one_minus_H_taylor} in \eqref{eq:S_r} mit $\sin(\pi\ft)\approx\pi\ft=\theta$:
+\begin{equation}
+  S_r(\ft) \approx \Big(\frac23 M(M+1)\theta^2\Big)^{\!2}\cdot\frac{\sigma_{pn,\mathrm{sym}}^2}{4\theta^2}
+  = \frac{1}{9}M^2(M+1)^2\,\theta^2\,\sigma_{pn,\mathrm{sym}}^2
+  \;\xrightarrow{\ \ft\to0\ }\; 0 .
+  \label{eq:S_r_zero}
+\end{equation}
+Im Gegensatz zum Timing-Jitter-Spektrum (das bei $\ft=0$ sein \emph{Maximum} hat,
+Gl.~\eqref{eq:peak_value}) verschwindet die Residuum-PSD bei $\ft=0$
+\emph{quadratisch} -- physikalisch sinnvoll: das Abziehen des lokalen Mittelwerts
+entfernt den gesamten Gleichanteil.
+
+\subsection{Grenzfallverhalten f\"ur $\ft \gg 1/M$}
+
+\paragraph{Schritt II.9.}
+F\"ur Frequenzen, die deutlich oberhalb der Fenster-Grenzfrequenz liegen, klingt der
+Dirichlet-Kern~\eqref{eq:H_theta} ab, $H_\theta(\ft)\to0$ im Mittel \"uber seine
+Nebenkeulen (das Boxcar-Mittel kann hochfrequente Anteile nicht mehr verfolgen), also
+\begin{equation}
+  S_r(\ft) \;\xrightarrow{\ \ft \gg 1/M\ }\; S_\varphi(\ft) = \frac{\sigma_{pn,\mathrm{sym}}^2}{4\sin^2(\pi\ft)} .
+\end{equation}
+Das Residuum n\"ahert sich also bei hohen Frequenzen dem rohen (ungefilterten)
+Phasenrauschen an -- konsistent mit den in
+Abschnitt~\ref{sec:validation} gezeigten Plots.
+
+\subsection{Keine Einheiten-Umrechnung n\"otig}
+
+Anders als in Abschnitt~\ref{sec:physical_units} sind $\varphi_\ell$ und $\theta_\ell$
+beide bereits in Radiant; $r_\ell=\varphi_\ell-\theta_\ell$ ist direkt der nach
+Kompensation verbleibende Phasenfehler. Es gibt keine $\beta_2$-$l$-Umrechnung wie
+beim Timing-Jitter, und \eqref{eq:S_r} (geteilt durch $\fsym$ f\"ur die Hz-Dichte,
+Schritt~I.11) ist bereits die im Code geplottete Gr\"o\ss e.
+
+\section{Validierungsmethodik}
+\label{sec:validation}
+
+Jede hier hergeleitete Formel wurde \emph{unabh\"angig von ihrer Herleitung}
+gegen zwei Referenzen gepr\"uft, bevor sie in den MATLAB-Skripten verwendet wurde:
+
+\begin{enumerate}
+  \item \textbf{Brute-Force-DFT:} Der Frequenzgang $W(\ft)$ bzw.\ $H_\theta(\ft)$
+        wurde direkt als endliche Summe $\sum_i w_i e^{-j2\pi\ft i}$ ausgewertet
+        (kein Rekurs auf die geschlossene Form) und mit
+        \eqref{eq:sum_isin_final}~bzw.~\eqref{eq:H_theta} verglichen. \"Ubereinstimmung
+        auf Maschinengenauigkeit f\"ur $\ft$ von $10^{-7}$ bis $0.49$.
+  \item \textbf{Monte-Carlo:} F\"ur moderate $M$ (z.\,B.\ $M=30$ bzw.\ $M=4436$) wurden
+        tausende unabh\"angige Wiener-Prozess-Realisierungen erzeugt, die Gr\"o\ss e
+        ($a^{(1)}$ bzw.\ $r$) direkt im Zeitbereich berechnet und ihre Stichprobenvarianz
+        gegen das Parseval-Integral der hergeleiteten PSD verglichen
+        (Verh\"altnisse $0.96$--$1.00$).
+\end{enumerate}
+
+Zus\"atzlich stimmen die Simulationsergebnisse aus
+\texttt{compare\_\allowbreak timing\_\allowbreak jitter\_\allowbreak PSD.m}
+(Parseval-Abweichung $1.3\,\%$,
+Std-Abweichung $0.65\,\%$ f\"ur den idealen/genie-aided Fall) und
+\texttt{compare\_\allowbreak phase\_\allowbreak offset\_\allowbreak PSD.m}
+(Parseval-Abweichung $0.30\,\%$) mit den
+hier hergeleiteten Formeln \"uberein, wenn man die vollst\"andige
+Empf\"anger-Simulationskette
+(Pulsformung, CD, LO-Phasenrauschen, Downsampling, Fensterregression bzw.\ CPR)
+durchl\"auft -- nicht nur die isolierte Wiener-Prozess-Filterung, die in diesem
+Dokument und den Brute-Force-Checks betrachtet wird.
+
+\begin{thebibliography}{9}
+\bibitem{balducci2025modeling}
+G.~Balducci, C.~Costantini, L.~G.~Razzetti, V.~Aref, F.~Buchali, and G.~Gavioli,
+``Modeling the Impact of Equalization-Enhanced Phase Noise on DSP in Optical
+Coherent Receivers,'' \emph{Journal of Lightwave Technology}, vol.~43, no.~23,
+pp.~10497--10503, Dec.\ 2025. doi: 10.1109/JLT.2025.3612988.
+\end{thebibliography}
+
+\end{document}
