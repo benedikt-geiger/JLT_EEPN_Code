@@ -1,0 +1,874 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[ngerman]{babel}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\newcommand{\Ncd}{N_{\mathrm{CD}}}
+\newcommand{\sph}{\sigma_{\mathrm{ph}}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\bA}{\mathbf{A}}
+\newcommand{\bD}{\mathbf{D}}
+\newcommand{\bH}{\mathbf{H}}
+\newcommand{\bW}{\mathbf{W}}
+\newcommand{\bw}{\mathbf{w}}
+\newcommand{\bx}{\mathbf{x}}
+\newcommand{\by}{\mathbf{y}}
+\newcommand{\bp}{\mathbf{p}}
+\newcommand{\note}[1]{\textcolor{blue!60!black}{\small\itshape #1}}
+% Zeilenumbruch nach Unterstrichen in langen Datei- und Funktionsnamen erlauben
+\DeclareRobustCommand{\_}{\textunderscore\allowbreak}
+\setlength{\emergencystretch}{3em}
+
+\theoremstyle{plain}
+\newtheorem{satz}{Satz}
+\newtheorem{korollar}{Korollar}
+\theoremstyle{remark}
+\newtheorem*{bemerkung}{Bemerkung}
+
+\title{Autokorrelation der momentanen EEPN-Störleistung:\\
+LO-Phasenkompensation, CPR und Kompensation der Ordnung~$m$}
+\author{Begleitdokument zu \texttt{Code/experiments/compare\_CPR\_AKF.m},\\
+\texttt{Code/calculate\_theoretical\_akf\_CPR.m} und\\
+\texttt{Code/Derivations/akf\_derivations\_figure.m}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Dieses Dokument leitet die Autokorrelationsfunktion (AKF)
+$\Phi(\Delta)=\E\{\sigma^2_\ell\,\sigma^2_{\ell+\Delta}\}$ der momentanen EEPN-Störleistung für die drei
+Kompensationsverfahren aus dem Anhang des Papers~\cite{paper_appendix} her: LO-Phasenkompensation
+(LO-PC), CPR und Kompensation eines Polynoms der Ordnung~$m$ (adaptive Filterung). Die CPR-Herleitung
+aus \texttt{HIWI.pdf}~\cite{hiwi} (S.~6--8) wird dabei verallgemeinert. Für \emph{jede} lineare
+Kompensation folgt die AKF exakt aus der Gram-Matrix des Residuums (Satz von Isserlis,
+Satz~\ref{thm:general}). Für CPR und LO-PC ergeben sich exakte geschlossene Formen für endliches
+$\Ncd$, für die Ordnung~$m$ eine exakte Matrixformel. Im Kontinuumsgrenzwert sind alle AKFs Polynome in
+$\Delta/(\Ncd+1)$, bei LO-PC stückweise. Mittelwert und Varianz haben für die Ordnung~$m$ geschlossene
+Formen für alle~$m$; für die Krümmung der AKF bei $\Delta=0$ gilt eine geschlossene Form, die für
+$m\le10$ exakt bestätigt ist. Alle Ergebnisse wurden numerisch geprüft:
+gegen explizite Matrizen, mit exakter rationaler Arithmetik und mit Monte-Carlo-Läufen der
+Modellfunktionen in \texttt{Code/} (Abschnitt~\ref{sec:validation}).
+\end{abstract}
+
+\tableofcontents
+
+%==========================================================================================
+\section{Überblick}
+\label{sec:overview}
+
+\texttt{HIWI.pdf} (S.~6--8) leitet die AKF der momentanen EEPN-Störleistung nach idealer CPR im
+Kontinuumsgrenzwert her; \texttt{compare\_CPR\_AKF.m} bestätigt sie in der Simulation. Dieses Dokument
+überträgt die Herleitung auf die LO-Phasenkompensation und auf die Kompensation eines Polynoms der
+Ordnung~$m$ ($m=0$ ist CPR, $m=1$ entspricht Timing-Recovery mit CPR). Der Weg ist für alle Verfahren
+derselbe:
+\begin{enumerate}
+  \item Die Störleistung ist eine quadratische Form $\sigma^2_\ell=\bx_\ell^{\mathsf T}\bA\,\bx_\ell$ der
+        Phaseninkremente im Fenster (Abschnitt~\ref{sec:model}).
+  \item Für jede solche Form folgt die AKF exakt aus $\bA$ (Satz~\ref{thm:general},
+        Abschnitt~\ref{sec:general}).
+  \item Für großes $\Ncd$ wird $\bA$ zu einem stetigen Kern, und die AKF wird zu einem Polynom in
+        $\Delta/(\Ncd+1)$ (Abschnitt~\ref{sec:continuum}).
+\end{enumerate}
+Tabelle~\ref{tab:overview} fasst die Kenngrößen zusammen, Abb.~\ref{fig:akf} zeigt die AKFs.
+
+\begin{table}[t]
+\centering
+\caption{Kenngrößen der momentanen EEPN-Störleistung im Kontinuumsgrenzwert
+($N'=\Ncd+1$ Stützstellen, $\delta=\Delta/N'$, $s=1-\delta$). Die relative Abweichung zur exakten
+diskreten Rechnung ist $O(1/N'^2)$ (Abschnitt~\ref{sec:validation}). $\delta_{1/2}$: Lag mit $\rho=1/2$.}
+\label{tab:overview}
+\begin{tabular}{lccccc}
+\toprule
+Verfahren & $\mu/(\sph^2N')$ & $C(0)/(\sph^4N'^2)$ & $C(0)/\mu^2$ & $I(\delta)$ & $\delta_{1/2}$\\
+\midrule
+LO-PC       & $1/4$    & $1/24$          & $2/3$      & Gl.~\eqref{eq:lo_cont} & $0{,}272$\\
+CPR ($m=0$) & $1/6$    & $1/45$          & $4/5$      & Gl.~\eqref{eq:cpr_cont} & $0{,}341$\\
+$m=1$       & $1/15$   & $11/6300$       & $11/28$    & Tab.~\ref{tab:poly} & $0{,}250$\\
+$m=2$       & $3/70$   & $11/22050$      & $22/81$    & Tab.~\ref{tab:poly} & $0{,}358$\\
+$m=3$       & $2/63$   & $37/174636$     & $37/176$   & Tab.~\ref{tab:poly} & $0{,}367$\\
+$m=10$      & $11/966$ & $127/11664450$  & $254/3025$ & -- & $0{,}327$\\
+\midrule
+allgemein $m$ & Gl.~\eqref{eq:mu_m} & Gl.~\eqref{eq:var_m} & Gl.~\eqref{eq:cv_m} & Abschn.~\ref{sec:af_akf} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/akf_derivations.pdf}
+\caption{AKF der momentanen EEPN-Störleistung, ausgewertet mit den exakten diskreten Formeln
+\eqref{eq:cpr_exact}, \eqref{eq:lo_exact} und \eqref{eq:af_overlap} bei $\Ncd=8872$
+(\texttt{akf\_derivations\_figure.m}). (a)~Roh-AKF relativ zum Plateau,
+$\Phi(\Delta)/\mu^2=1+(C(0)/\mu^2)\,\rho(\Delta)$; (b)~normierte Autokovarianz. Beide Darstellungen hängen
+weder von $\sph^2$ noch (bis auf $O(1/N'^2)$) von $\Ncd$ ab.}
+\label{fig:akf}
+\end{figure}
+
+%==========================================================================================
+\section{Modell und Notation}
+\label{sec:model}
+
+Wir verwenden das diskrete Fenstermodell aus \texttt{09\_derivation.tex}~\cite{paper_appendix}
+(Gl.~(apdx:phase\_vectors) bis (apdx:gram\_matrix)) mit folgenden Abkürzungen.
+\begin{itemize}
+  \item \textbf{Phasenrauschen.} $\varphi_\ell=\varphi_{\ell-1}+\Delta\varphi_\ell$ mit i.i.d.\
+        $\Delta\varphi_\ell\sim\mathcal N(0,\sph^2)$ auf Symbolrate und
+        $\sph^2=2\pi\Delta\nu/f_{\mathrm{sym}}$. Im Code ist das
+        \texttt{2*pi*cfg.linewidth/\allowbreak cfg.symbol\_rate}, \emph{nicht} \texttt{cfg.sigma2\_LO}
+        (das gilt pro Oversampling-Abtastwert).
+  \item \textbf{Fenster.} $N:=\Ncd$ (gerade), $M:=N/2$, Stützstellen $\ell-M,\dots,\ell+M$. Das Fenster
+        enthält $N':=N+1$ Phasenwerte und $N$ Inkremente (im Code \texttt{half = ceil(cfg.CD\_memory/2)},
+        Fensterlänge $2M+1=N'$).
+  \item \textbf{Inkrementvektor.} $\bx_\ell:=\boldsymbol{\Delta\varphi}_\ell\in\mathbb R^N$ mit
+        $[\bx_\ell]_j=\Delta\varphi_{\ell+M+1-j}$ (absteigende Zeit wie im Paper).
+  \item \textbf{Quadratische Form.} Mit der Residuenabbildung $\bH$,
+        $\boldsymbol\varphi_\ell-\boldsymbol\varphi_\ell^{\mathrm{comp}}=\bH\bx_\ell$, ist
+        \begin{equation}
+          \sigma^2_\ell:=\sigma^2_{\mathrm{EEPN},\ell}
+          =\frac{\lVert\bH\bx_\ell\rVert^2}{N'}=\bx_\ell^{\mathsf T}\bA\,\bx_\ell,\qquad
+          \bA=\frac{\bH^{\mathsf T}\bH}{N'}\succeq 0 .
+          \label{eq:quadform}
+        \end{equation}
+\end{itemize}
+Tabelle~\ref{tab:schemes} listet $\bH$ und $\bA$ der drei Verfahren. Die zugehörigen Modellfunktionen in
+\texttt{Code/} sind
+\begin{itemize}
+  \item LO-PC: \texttt{calculate\_EEPN\_distortion\_power\_LO\_phase\_cancellation.m},
+  \item CPR: \texttt{calculate\_EEPN\_distortion\_power\_CPR.m},
+  \item Ordnung $m$ mit \texttt{cfg.compensation\_order}${}=m$:
+        \texttt{calculate\_EEPN\_distortion\_power\_full\_compensation.m},
+  \item Ordnung $m=1$ außerdem: \texttt{calculate\_EEPN\_distortion\_power\_timing\_recovery.m}
+        (dasselbe Modell).
+\end{itemize}
+Alle vier verwenden das zentrierte Fenster mit $N'$ Stützstellen und teilen durch $N'$.
+
+\begin{table}[t]
+\centering
+\caption{Residuenabbildung und Gram-Matrix der drei Verfahren (\texttt{09\_derivation.tex}, Anhang).
+$\mathbf E=\mathbf 1\mathbf 1^{\mathsf T}$, $\bD$: Kumulativsummenmatrix, $\bD_M$: deren obere linke
+$M\times M$-Untermatrix, $\mathbf R_m=\mathbf I-\mathbf P_m$ mit dem Projektor $\mathbf P_m$ auf die
+abgetasteten Polynome vom Grad $\le m$.}
+\label{tab:schemes}
+\small
+\begin{tabular}{lll}
+\toprule
+Verfahren & $\bH$ & $[\bA]_{ij}$, $1\le i,j\le N$\\
+\midrule
+LO-PC & $\bH_{\mathrm{LO}}$ &
+  $\min(i,j)/N'$ ($i,j\le M$), \ $(N'-\max(i,j))/N'$ ($i,j>M$), \ sonst $0$\\
+CPR & $(\mathbf I-\mathbf E/N')\,\bD$ & $\min(i,j)/N'-ij/N'^2$\\
+Ordnung $m$ & $\mathbf R_m\bD$ & $[\bD^{\mathsf T}\mathbf R_m\bD]_{ij}/N'$ (Abschnitt~\ref{sec:af})\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Gemeinsame Inkremente.} Die Fenster bei $\ell$ und $\ell+\Delta$ ($0\le\Delta<N$) teilen die
+$N-\Delta$ Inkremente $\Delta\varphi_t$ mit $\ell+\Delta-M<t\le\ell+M$. In den Inkrementvektoren gilt
+\begin{equation}
+  [\bx_{\ell+\Delta}]_{j+\Delta}=[\bx_\ell]_j,\qquad 1\le j\le N-\Delta ;
+  \label{eq:shift}
+\end{equation}
+alle übrigen Einträge sind voneinander unabhängig. Für $\Delta\ge N$ teilen die Fenster kein Inkrement.
+Da $\sigma^2_\ell$ nur von den Inkrementen im Fenster abhängt, ist $\sigma^2_\ell$ stationär in $\ell$,
+obwohl $\varphi_\ell$ es nicht ist.
+
+\paragraph{Gesuchte Größen.} Mittelwert $\mu:=\E\{\sigma^2_\ell\}$, Roh-AKF
+$\Phi(\Delta):=\E\{\sigma^2_\ell\,\sigma^2_{\ell+\Delta}\}$ (in \texttt{HIWI.pdf}:
+$\varphi_{\sigma^2\sigma^2}(\Delta\ell)$), Autokovarianz $C(\Delta):=\Phi(\Delta)-\mu^2$ und normierte
+Autokovarianz $\rho(\Delta):=C(\Delta)/C(0)$. Alle drei sind gerade in $\Delta$; wir schreiben sie für
+$\Delta\ge0$ auf.
+
+%==========================================================================================
+\section{Allgemeine AKF einer linearen Kompensation}
+\label{sec:general}
+
+\begin{satz}[AKF der quadratischen Form]\label{thm:general}
+Sei $\sigma^2_\ell=\bx_\ell^{\mathsf T}\bA\,\bx_\ell$ mit symmetrischem $\bA\in\mathbb R^{N\times N}$ und
+i.i.d.\ gaußschen Inkrementen. Dann gilt für $\Delta\ge0$
+\begin{equation}
+  \boxed{\;\Phi(\Delta)=\sph^4\Bigl[(\tr\bA)^2+2\,S(\Delta)\Bigr],\qquad
+  S(\Delta):=\sum_{i=1}^{N-\Delta}\sum_{j=1}^{N-\Delta}[\bA]_{ij}\,[\bA]_{i+\Delta,\,j+\Delta}\;}
+  \label{eq:general}
+\end{equation}
+mit $S(\Delta):=0$ für $\Delta\ge N$.
+\end{satz}
+
+\begin{proof}
+\emph{Schritt 1 (gemeinsame Zufallsvariablen).} Mit $\bx:=\bx_\ell$ und $\by:=\bx_{\ell+\Delta}$ ist
+$\sigma^2_\ell=\sum_{i,j}[\bA]_{ij}x_ix_j$ und $\sigma^2_{\ell+\Delta}=\sum_{k,n}[\bA]_{kn}y_ky_n$.
+Nach~\eqref{eq:shift} gilt $\E\{x_ix_j\}=\sph^2\delta_{ij}$, $\E\{y_ky_n\}=\sph^2\delta_{kn}$ und
+$\E\{x_iy_k\}=\sph^2$ genau für $k=i+\Delta\le N$, sonst $0$.
+
+\emph{Schritt 2 (Isserlis).} Für gemeinsam gaußsche, mittelwertfreie Größen
+gilt~\cite{isserlis1918}
+$\E\{abcd\}=\E\{ab\}\E\{cd\}+\E\{ac\}\E\{bd\}+\E\{ad\}\E\{bc\}$.
+
+\emph{Schritt 3 (Paarungen).} Einsetzen in
+$\E\{\sigma^2_\ell\sigma^2_{\ell+\Delta}\}=\sum_{i,j,k,n}[\bA]_{ij}[\bA]_{kn}\E\{x_ix_jy_ky_n\}$
+liefert drei Summen. Die Paarung $(x_ix_j)(y_ky_n)$ ergibt $\sph^4(\tr\bA)^2$. Die Paarungen
+$(x_iy_k)(x_jy_n)$ und $(x_iy_n)(x_jy_k)$ erzwingen $k=i+\Delta$, $n=j+\Delta$ bzw.\ vertauscht und
+ergeben wegen $\bA=\bA^{\mathsf T}$ jeweils $\sph^4S(\Delta)$.
+\end{proof}
+
+\begin{bemerkung}
+Der Fall, dass alle vier Faktoren dasselbe Inkrement sind ($\E\{x^4\}=3\sph^4$), ist in den drei
+Paarungen bereits enthalten (vgl.\ \texttt{HIWI.pdf}, S.~6). Für nicht-gaußsche Inkremente, etwa
+gemessenes LO-Phasenrauschen, käme der Term
+$\kappa_4\sum_{i\le N-\Delta}[\bA]_{ii}[\bA]_{i+\Delta,i+\Delta}$ mit der vierten Kumulante $\kappa_4$
+der Inkremente hinzu.
+\end{bemerkung}
+
+\begin{korollar}\label{cor:general}
+Für jede lineare Kompensation gilt:
+\begin{enumerate}
+  \item[(a)] $\mu=\sph^2\tr\bA$ und $\Phi(\Delta)=\mu^2$ für $\Delta\ge N$: Fenster ohne gemeinsame
+             Inkremente sind unabhängig. Die Korrelationslänge ist genau das CD-Memory.
+  \item[(b)] $C(\Delta)=2\sph^4S(\Delta)$, insbesondere $C(0)=2\sph^4\tr(\bA^2)=2\sph^4\sum_i\lambda_i^2$
+             mit den Eigenwerten $\lambda_i$ von $\bA$ (wie in \texttt{calculate\_theoretical\_moments.m};
+             für LO-PC und CPR geschlossen bekannt~\cite{fortiana1997}).
+  \item[(c)] $C(\Delta)\ge0$ für alle $\Delta$. Es ist nämlich $S(\Delta)=\tr(\bA^{(1)}\bA^{(2)})$ mit den
+             Hauptuntermatrizen $\bA^{(1)}:=[\bA]_{1:N-\Delta,\,1:N-\Delta}$ und
+             $\bA^{(2)}:=[\bA]_{\Delta+1:N,\,\Delta+1:N}$. Beide sind positiv semidefinit, und
+             $\tr(\mathbf X\mathbf Y)=\tr(\mathbf X^{1/2}\mathbf Y\mathbf X^{1/2})\ge0$ für positiv
+             semidefinite $\mathbf X,\mathbf Y$. Die momentane EEPN-Leistung ist also bei keiner linearen
+             Kompensation negativ korreliert.
+\end{enumerate}
+\end{korollar}
+
+%==========================================================================================
+\section{Kontinuumsgrenzwert}
+\label{sec:continuum}
+
+\paragraph{Kern.} Sei $u\in[0,1]$ die normierte Lage eines Inkrements im Fenster und $g_u(t)$ die Antwort
+des normierten Residuums an der Stelle $t$ auf ein Einheitsinkrement bei $u$. Mit der Brownschen
+Bewegung des Papers ($W_{\ell,u}$, Gl.~(apdx:fully\_normalized)) wird aus~\eqref{eq:quadform}
+\begin{equation}
+  \sigma^2_\ell\approx\sph^2N'\int_0^1\!\!\int_0^1 k(u,v)\,\mathrm dB_u\,\mathrm dB_v,\qquad
+  k(u,v):=\int_0^1 g_u(t)\,g_v(t)\,\mathrm dt .
+  \label{eq:kernel}
+\end{equation}
+Mit den Gitterpunkten $u_i:=i/N'$ ($1\le i\le N$) gilt für CPR und LO-PC sogar \emph{exakt}
+$[\bA]_{ij}=k(u_i,u_j)$ (Abschnitte~\ref{sec:cpr} und~\ref{sec:lo}), für die Ordnung~$m$ bis auf $O(1/N)$
+(Abschnitt~\ref{sec:af}).
+
+\paragraph{AKF.} Setzt man $[\bA]_{ij}\approx k(u_i,u_j)$ in~\eqref{eq:general} ein, wird $S(\Delta)$ eine
+Riemann-Summe mit Knotenabstand $1/N'$:
+\begin{equation}
+  \boxed{\;C(\Delta)\approx2\sph^4N'^2\,I\!\left(\frac{\Delta}{N'}\right),\qquad
+  I(\delta):=\int_0^{1-\delta}\!\!\int_0^{1-\delta}k(u,v)\,k(u+\delta,v+\delta)\,\mathrm du\,\mathrm dv\;}
+  \label{eq:continuum}
+\end{equation}
+sowie $\mu\approx\sph^2N'\int_0^1k(u,u)\,\mathrm du$ und $\rho(\Delta)\approx I(\delta)/I(0)$ mit
+$\delta:=\Delta/N'$. Die Form $\rho$ ist universell: Sie hängt weder von $\sph^2$ noch von $\Ncd$ ab.
+
+\paragraph{$N'$ statt $N$.} \texttt{HIWI.pdf} skaliert mit $N=\Ncd$; der relative Fehler ist dann $O(1/N)$.
+Die natürliche Skala ist die Zahl der Stützstellen $N'=N+1$. Der Integrand in~\eqref{eq:continuum}
+verschwindet an den Rändern $u,v\in\{0,1-\delta\}$, die Summe über die Knoten $i/N'$ ist daher eine
+Trapezsumme mit relativem Fehler $O(1/N'^2)$. Die exakten Formeln in den Abschnitten~\ref{sec:cpr}
+und~\ref{sec:lo} zeigen das explizit. Bei $\Ncd=8872$ sinkt die Abweichung von $2{,}3\cdot10^{-4}$ (mit $N$)
+auf unter $6\cdot10^{-7}$ (mit $N'$), siehe Tabelle~\ref{tab:cont_check}.
+
+\paragraph{Universelles Ende.} Für $\delta\to1$ tragen nur die wenigen gemeinsamen Inkremente am
+jeweiligen Fensterrand bei. Dort gilt für alle drei Verfahren $k(u,v)\approx\min(u,v)$ bei $u,v\to0$ und
+$k(u,v)\approx1-\max(u,v)$ bei $u,v\to1$. Daraus folgt
+\begin{equation}
+  I(\delta)=\frac{(1-\delta)^4}{12}+O\bigl((1-\delta)^5\bigr).
+  \label{eq:tail}
+\end{equation}
+
+%==========================================================================================
+\section{CPR (Ordnung \texorpdfstring{$m=0$}{m=0})}
+\label{sec:cpr}
+
+Mit $u_i=i/N'$ ist $[\bA_{\mathrm{CPR}}]_{ij}=\min(u_i,u_j)-u_iu_j$ exakt gleich dem Kern
+\begin{equation}
+  k_0(u,v)=\min(u,v)-uv
+\end{equation}
+(Kovarianz der Brownschen Brücke).
+
+\paragraph{Exakte Überlappsumme.} Mit $[\bA_{\mathrm{CPR}}]_{ij}=(N'\min(i,j)-ij)/N'^2$ zerfällt $S(\Delta)$
+in Polynomsummen wie $\sum\min(i,j)^p$ und $\sum_k(\sum_{i\ge k}a_i)^2$ (vgl.\ die $O(N)$-Auswertung in
+\texttt{calculate\_theoretical\_akf\_CPR.m}). Sie lassen sich mit Faulhaber-Formeln geschlossen summieren.
+Mit der Zahl $n:=N'-\Delta$ der gemeinsamen Stützstellen ergibt sich
+\begin{equation}
+  N'^4\,S_{\mathrm{CPR}}(\Delta)
+  =\frac{n\,(n^2-1)\bigl[n\,(2n^2+7)+12\,\Delta\,(n^2+1)+15\,\Delta^2 n\bigr]}{180},
+  \qquad 0\le\Delta\le N,
+  \label{eq:cpr_exact}
+\end{equation}
+und $\mu=\sph^2(N'^2-1)/(6N')$. Für $\Delta=0$ folgt
+$C(0)=\sph^4(N'^2-1)(2N'^2+7)/(90N'^2)=\sph^4N(2N^3+8N^2+17N+18)/(90(N+1)^2)$, das Ergebnis von
+\texttt{HIWI.pdf}, S.~5.
+
+\paragraph{Kontinuum.} Die führenden Terme von~\eqref{eq:cpr_exact} sind
+$n^4(2n^2+12\Delta n+15\Delta^2)/180$. Mit $n=N's$, $\Delta=N'\delta$ und $\delta=1-s$ folgt
+\begin{equation}
+  I_0(\delta)=s^4\Bigl(\frac1{12}-\frac s{10}+\frac{s^2}{36}\Bigr),\qquad
+  \rho_0(\delta)=7{,}5\,s^4-9\,s^5+2{,}5\,s^6,\qquad s=1-\delta ,
+  \label{eq:cpr_cont}
+\end{equation}
+d.\,h.
+\begin{equation}
+  \Phi_{\mathrm{CPR}}(\Delta)\approx\sph^4\Bigl[\frac{N'^2}{36}+\frac{(N'-\Delta)^6}{18N'^4}
+  -\frac{(N'-\Delta)^5}{5N'^3}+\frac{(N'-\Delta)^4}{6N'^2}\Bigr].
+\end{equation}
+Das ist die Formel aus \texttt{HIWI.pdf}, S.~8, mit $N'$ statt $N$. Die übrigen Terme
+von~\eqref{eq:cpr_exact} sind relativ $O(1/N'^2)$.
+
+\note{Code: \texttt{calculate\_theoretical\_akf\_CPR(\dots,'exact')} wertet~\eqref{eq:cpr_exact} über
+$O(N)$-Summen aus, \texttt{'closed\_form'} die HIWI-Formel mit $N$. Mit $N'$ statt $N$ fiele deren
+Abweichung bei $\Ncd=8872$ von $2{,}8\cdot10^{-4}$ auf etwa $3\cdot10^{-8}$.}
+
+%==========================================================================================
+\section{LO-Phasenkompensation}
+\label{sec:lo}
+
+\paragraph{Matrix und Kern.} Nach \texttt{09\_derivation.tex}, Gl.~(apdx:LO:full\_matrix), ist
+\begin{equation}
+  \bA_{\mathrm{LO}}=\frac1{N'}\operatorname{blockdiag}\bigl(\bD_M^{\mathsf T}\bD_M,\ \bD_M\bD_M^{\mathsf T}\bigr)
+\end{equation}
+mit $[\bD_M^{\mathsf T}\bD_M]_{ij}=\min(i,j)$ und $[\bD_M\bD_M^{\mathsf T}]_{ij}=M+1-\max(i,j)$. Der erste
+Block gehört zu den \emph{Vorwärts}-Inkrementen $\Delta\varphi_{\ell+1},\dots,\Delta\varphi_{\ell+M}$
+($j\le M$), der zweite zu den \emph{Rückwärts}-Inkrementen $\Delta\varphi_{\ell-M+1},\dots,\Delta\varphi_\ell$
+($j>M$). In globalen Indizes ist $[\bA_{\mathrm{LO}}]_{ij}=\min(i,j)/N'$ für $i,j\le M$,
+$(N'-\max(i,j))/N'$ für $i,j>M$ und $0$ sonst, also exakt $[\bA_{\mathrm{LO}}]_{ij}=k_{\mathrm{LO}}(i/N',j/N')$
+mit
+\begin{equation}
+  k_{\mathrm{LO}}(u,v)=\begin{cases}\min(u,v),&u,v<\tfrac12,\\ 1-\max(u,v),&u,v>\tfrac12,\\
+  0,&\text{sonst.}\end{cases}
+\end{equation}
+Mittelwert und Varianz sind $\mu=\sph^2M(M+1)/N'=\sph^2(N'^2-1)/(4N')$ und
+$C(0)=\sph^4N(N+2)(N^2+2N+4)/(24N'^2)$ (\texttt{HIWI.pdf}, S.~17).
+
+\paragraph{Schritt L.1 -- Fallunterscheidung.} Ein Produkt $[\bA]_{ij}[\bA]_{i+\Delta,j+\Delta}$
+in~\eqref{eq:general} ist nur dann ungleich null, wenn $(i,j)$ im Fenster $\ell$ und $(i+\Delta,j+\Delta)$ im
+Fenster $\ell+\Delta$ jeweils im selben Block liegen. Wegen~\eqref{eq:shift} bleiben drei Fälle:
+\begin{enumerate}
+  \item[(i)] vorwärts/vorwärts, $i,j\le M-\Delta$ (nur für $\Delta<M$):
+    $S_{\mathrm{vv}}(\Delta):=\sum_{i,j=1}^{M-\Delta}\min(i,j)\bigl(\min(i,j)+\Delta\bigr)$;
+  \item[(ii)] rückwärts/rückwärts, $M<i,j\le N-\Delta$: nach Spiegelung $i\mapsto N'-i$ derselbe Wert
+    $S_{\mathrm{vv}}(\Delta)$;
+  \item[(iii)] vorwärts in $\ell$, rückwärts in $\ell+\Delta$,
+    $\max(1,M+1-\Delta)\le i,j\le\min(M,N-\Delta)$:
+    $S_{\mathrm{vr}}(\Delta):=\sum_{i,j}\min(i,j)\bigl(N'-\Delta-\max(i,j)\bigr)$.
+\end{enumerate}
+Der vierte Fall (rückwärts in $\ell$, vorwärts in $\ell+\Delta$) ist unmöglich, da $i+\Delta\ge i>M$.
+Fall~(iii) erfasst die $\min(\Delta,N-\Delta)$ Inkremente zwischen den beiden Referenzphasen $\varphi_\ell$
+und $\varphi_{\ell+\Delta}$. Sie verschieben die Phase im vorderen Teil des früheren Fensters und im hinteren
+Teil des späteren Fensters. Insgesamt ist $N'^2S_{\mathrm{LO}}(\Delta)=2S_{\mathrm{vv}}(\Delta)+S_{\mathrm{vr}}(\Delta)$.
+
+\paragraph{Schritt L.2 -- Geschlossene Summen.} Auf $\{1,\dots,K\}^2$ gibt es $2(K-n)+1$ Paare mit
+$\min(i,j)=n$. Mit $K:=M-\Delta$ folgt
+\begin{equation}
+  S_{\mathrm{vv}}(\Delta)=\sum_{n=1}^{K}n(n+\Delta)(2K-2n+1)
+  =\frac{K(K+1)(K^2+K+1)}6+\Delta\,\frac{K(K+1)(2K+1)}6 .
+\end{equation}
+Für $\Delta\le M$ läuft Fall~(iii) über $i=M-\Delta+p$ und $j=M-\Delta+q$ mit $p,q=1,\dots,\Delta$; der
+Summand ist $(M-\Delta+\min(p,q))(M+1-\max(p,q))$. Mit
+$\sum_{p,q}\max(p,q)=\frac{\Delta(\Delta+1)(4\Delta-1)}6$,
+$\sum_{p,q}\min(p,q)=\frac{\Delta(\Delta+1)(2\Delta+1)}6$ und
+$\sum_{p,q}pq=\frac{\Delta^2(\Delta+1)^2}4$ folgt
+\begin{multline}
+  S_{\mathrm{vr}}(\Delta)=(M-\Delta)(M+1)\Delta^2-\frac{(M-\Delta)\Delta(\Delta+1)(4\Delta-1)}6\\
+  +\frac{(M+1)\Delta(\Delta+1)(2\Delta+1)}6-\frac{\Delta^2(\Delta+1)^2}4 .
+\end{multline}
+Für $M\le\Delta<N$ ist $S_{\mathrm{vv}}=0$, und mit $K':=N-\Delta$ gilt
+\begin{equation}
+  S_{\mathrm{vr}}(\Delta)=\sum_{i,j=1}^{K'}\min(i,j)\bigl(K'+1-\max(i,j)\bigr)=\frac{K'(K'+1)^2(K'+2)}{12}.
+\end{equation}
+Die Matrix $[\min(i,j)(K'+1-\max(i,j))]$ ist nämlich $(K'+1)\mathbf T^{-1}$ mit
+$\mathbf T=\operatorname{tridiag}(-1,2,-1)$, und $\mathbf T^{-1}\mathbf 1=\bigl(i(K'+1-i)/2\bigr)_i$.
+
+\paragraph{Schritt L.3 -- Exakte AKF.} Zusammenfassen von $2S_{\mathrm{vv}}+S_{\mathrm{vr}}$ ergibt
+\begin{equation}
+  \boxed{\;\Phi_{\mathrm{LO}}(\Delta)=\sph^4\Bigl[\Bigl(\frac{M(M+1)}{N'}\Bigr)^2+\frac{2\,T_{\mathrm{LO}}(\Delta)}{N'^2}\Bigr]\;}
+  \label{eq:lo_exact}
+\end{equation}
+mit
+\begin{equation}
+  T_{\mathrm{LO}}(\Delta)=\begin{cases}
+    \alpha(M-\Delta)+\alpha(M)-\dfrac{\Delta^2(\Delta^2-1)}{12},&0\le\Delta\le M,\\[1.2ex]
+    \beta(N-\Delta),&M\le\Delta\le N,\\[0.6ex]
+    0,&\Delta\ge N,
+  \end{cases}
+  \label{eq:lo_T}
+\end{equation}
+$\alpha(K):=K(K+1)(K^2+K+1)/6$ und $\beta(K):=K(K+1)^2(K+2)/12$. Beide Zweige stimmen bei $\Delta=M$
+überein (Wert $M(M+1)^2(M+2)/12$); für $\Delta=0$ folgt die Varianz aus \texttt{HIWI.pdf}, S.~17.
+
+\paragraph{Alternativer Weg -- Zählen über Arme.} Die Schritte~L.1--L.3 lassen sich ohne die Gram-Matrix
+kürzer führen. Die Leistung ist eine Summe von Quadraten einzelner Phasendifferenzen („Arme``),
+\begin{equation}
+  \sigma^2_\ell=\frac1{N'}\sum_{k=1}^{M}\Bigl[(\varphi_{\ell+k}-\varphi_\ell)^2+(\varphi_{\ell-k}-\varphi_\ell)^2\Bigr].
+\end{equation}
+Für gemeinsam gaußsche, mittelwertfreie $X,Y$ gilt $\operatorname{Cov}(X^2,Y^2)=2\operatorname{Cov}(X,Y)^2$, und
+beim Wiener-Prozess ist die Kovarianz zweier Phasendifferenzen $\sph^2$ mal die Zahl $n$ ihrer gemeinsamen
+Inkremente. Damit wird aus Satz~\ref{thm:general} ein reines Abzählproblem:
+\begin{equation}
+  C_{\mathrm{LO}}(\Delta)=\frac{2\sph^4}{N'^2}\sum_{a\in\mathcal A_\ell}\ \sum_{b\in\mathcal A_{\ell+\Delta}} n(a,b)^2,
+  \label{eq:lo_arms}
+\end{equation}
+wobei $\mathcal A_\ell$ die $2M$ Arme des Fensters bei $\ell$ bezeichnet. Für $0\le\Delta\le M$ und $K:=M-\Delta$
+tragen drei Kombinationen bei:
+\begin{itemize}
+  \item \emph{vorwärts/vorwärts:} Die Arme $[\ell,\ell+k]$ und $[\ell+\Delta,\ell+\Delta+k']$ teilen
+        $n=\min(k-\Delta,k')_+$ Inkremente; die Summe ist
+        $\sum_{p=1}^{K}\sum_{q=1}^{M}\min(p,q)^2=\alpha(K)+\Delta\sum_{p=1}^{K}p^2$ mit
+        $\alpha(K)=\sum_{p,q=1}^{K}\min(p,q)^2$.
+  \item \emph{rückwärts/rückwärts:} derselbe Wert (Spiegelung).
+  \item \emph{vorwärts in $\ell$, rückwärts in $\ell+\Delta$:} Gemeinsam sein können nur die $\Delta$ Inkremente
+        zwischen den Referenzen $\varphi_\ell$ und $\varphi_{\ell+\Delta}$. Ein Vorwärtsarm deckt davon den Anfang
+        der Länge $a=\min(k,\Delta)$ ab, ein Rückwärtsarm das Ende der Länge $b=\min(k',\Delta)$, also
+        $n=(a+b-\Delta)_+$. Genau $\mu:=M-\Delta+1$ Arme je Fenster überspannen die ganze Lücke. Getrennt nach
+        „beide ganz``, „einer ganz`` und „beide teilweise`` ergibt sich
+        \begin{equation}
+          \mu^2\Delta^2+\frac{\mu\,\Delta(\Delta-1)(2\Delta-1)}3+\frac{\Delta(\Delta-1)^2(\Delta-2)}{12}.
+        \end{equation}
+\end{itemize}
+Die Kombination rückwärts in $\ell$, vorwärts in $\ell+\Delta$ ist disjunkt. Für $M\le\Delta<N$ bleibt nur der
+Kreuzterm, und kein Arm überspannt die Lücke:
+$\sum_{a,b=1}^{M}(a+b-\Delta)_+^2=\sum_{s=1}^{K'}(K'+1-s)\,s^2=\beta(K')$ mit $K'=N-\Delta$. Ausmultiplizieren
+der drei Beiträge liefert wieder~\eqref{eq:lo_T}. Die Terme haben dabei eine anschauliche Bedeutung:
+$\alpha(M)$ ist der Beitrag einer Fensterseite mit sich selbst, der Kreuzterm stammt allein von den Inkrementen
+zwischen den beiden Referenzphasen.
+
+\note{Für CPR und die Ordnung~$m$ gilt~\eqref{eq:lo_arms} sinngemäß ebenfalls (mit den Residuen statt der
+Arme), deren Kovarianzen sind aber keine reinen Inkrementzählungen. Dort ist der Weg über die geschlossene
+innere Summe in Satz~\ref{thm:general} kürzer.}
+
+\paragraph{Schritt L.4 -- Kontinuum.} Es ist
+$\alpha(K)=\bigl[(K+\tfrac12)^4+\tfrac12(K+\tfrac12)^2-\tfrac3{16}\bigr]/6$ und
+$\beta(K)=\bigl[(K+1)^4-(K+1)^2\bigr]/12$, außerdem $M-\Delta+\tfrac12=N'(\tfrac12-\delta)$ und
+$N-\Delta+1=N'(1-\delta)$. Die führenden Terme von~\eqref{eq:lo_T} liefern
+\begin{equation}
+  \boxed{\;I_{\mathrm{LO}}(\delta)=\begin{cases}
+    \dfrac{(1-2\delta)^4+1-8\delta^4}{96},&0\le\delta\le\tfrac12,\\[1.5ex]
+    \dfrac{(1-\delta)^4}{12},&\tfrac12\le\delta\le1,
+  \end{cases}\;}
+  \label{eq:lo_cont}
+\end{equation}
+\begin{equation}
+  \rho_{\mathrm{LO}}(\delta)=\begin{cases}
+    \tfrac12\bigl[(1-2\delta)^4+1-8\delta^4\bigr],&0\le\delta\le\tfrac12,\\[0.6ex]
+    4(1-\delta)^4,&\tfrac12\le\delta\le1 .
+  \end{cases}
+\end{equation}
+Dasselbe folgt direkt aus~\eqref{eq:continuum} mit $k_{\mathrm{LO}}$ (drei Teilgebiete wie in Schritt~L.1).
+Die Korrekturen sind relativ $O(1/N'^2)$.
+
+\paragraph{Eigenschaften.}
+\begin{itemize}
+  \item \textbf{Spitze bei $\Delta=0$:} $\rho_{\mathrm{LO}}(\delta)=1-4|\delta|+O(\delta^2)$, im Gegensatz zu
+        CPR und Ordnung~$m$ ($\rho=1-\kappa_m\delta^2$, Abschnitt~\ref{sec:af_akf}). Die Referenz
+        $\varphi_\ell$ ist selbst ein Punktwert des Wiener-Prozesses. Beim Schritt $\ell\to\ell+1$ verschiebt
+        ein neues Inkrement alle Residuen des Fensters gemeinsam. Deshalb wächst die Einschrittvarianz
+        $\operatorname{Var}(\sigma^2_{\ell+1}-\sigma^2_\ell)=2(C(0)-C(1))=4\sph^4(2M^3+M)/(3N'^2)\approx\sph^4N'/3$
+        mit $\Ncd$; für die Polynomkompensation hängt sie nicht von $\Ncd$ ab, siehe~\eqref{eq:step_var}.
+  \item \textbf{Knick bei $\delta=1/2$:} Ab $\delta=\frac12$ überlappen die gleichnamigen Hälften nicht mehr,
+        es bleibt nur Fall~(iii). Die zweite Ableitung von $\rho_{\mathrm{LO}}$ springt dort von $-12$
+        auf $+12$; die erste Ableitung ist stetig ($-2$).
+  \item \textbf{Träger bis $\delta=1$:} nur wegen Fall~(iii); ohne ihn endete die Korrelation bei $\delta=\frac12$.
+  \item $\rho_{\mathrm{LO}}=\frac12$ bei $\delta=1/(2+2^{3/4})\approx0{,}272$.
+\end{itemize}
+
+%==========================================================================================
+\section{Kompensation der Ordnung \texorpdfstring{$m$}{m}}
+\label{sec:af}
+
+\subsection{Exakte Matrixform}
+Seien $\bp_0,\dots,\bp_m\in\mathbb R^{N'}$ eine Orthonormalbasis der abgetasteten Polynome vom Grad
+$\le m$ (diskrete Gram-Polynome) mit $\bp_0=\mathbf 1/\sqrt{N'}$. Dann ist
+$\mathbf P_m=\sum_r\bp_r\bp_r^{\mathsf T}$ und $\bD^{\mathsf T}(\mathbf I-\bp_0\bp_0^{\mathsf T})\bD/N'=\bA_{\mathrm{CPR}}$,
+also
+\begin{equation}
+  \bA^{(m)}=\bA_{\mathrm{CPR}}-\sum_{r=1}^m\bw_r\bw_r^{\mathsf T}=\bA_{\mathrm{CPR}}-\bW\bW^{\mathsf T},\qquad
+  \bw_r:=\frac{\bD^{\mathsf T}\bp_r}{\sqrt{N'}},\quad [\bw_r]_j=\frac1{\sqrt{N'}}\sum_{i\le j}[\bp_r]_i .
+  \label{eq:af_matrix}
+\end{equation}
+Seien $\bW^{(1)}$ und $\bW^{(2)}$ die Zeilen $1,\dots,N-\Delta$ bzw.\ $\Delta+1,\dots,N$ von
+$\bW=[\bw_1,\dots,\bw_m]$ und $\bA_{\mathrm{CPR}}^{(1)},\bA_{\mathrm{CPR}}^{(2)}$ die entsprechenden
+Hauptuntermatrizen. Satz~\ref{thm:general} ergibt dann
+\begin{equation}
+\begin{aligned}
+  S^{(m)}(\Delta)&=S_{\mathrm{CPR}}(\Delta)
+  -\sum_{r=1}^m\Bigl[\bw_r^{(2)\mathsf T}\bA_{\mathrm{CPR}}^{(1)}\bw_r^{(2)}
+  +\bw_r^{(1)\mathsf T}\bA_{\mathrm{CPR}}^{(2)}\bw_r^{(1)}\Bigr]
+  +\bigl\lVert\bW^{(1)\mathsf T}\bW^{(2)}\bigr\rVert_F^2,\\
+  \tr\bA^{(m)}&=\tr\bA_{\mathrm{CPR}}-\lVert\bW\rVert_F^2 .
+\end{aligned}
+\label{eq:af_overlap}
+\end{equation}
+Die quadratischen Formen kosten wegen $\mathbf x^{\mathsf T}[\min(i,j)]\mathbf x=\sum_k(\sum_{i\ge k}x_i)^2$
+nur $O(N)$: Für $\mathbf x\in\mathbb R^{N-\Delta}$ ist
+\begin{align}
+  \mathbf x^{\mathsf T}\bA_{\mathrm{CPR}}^{(1)}\mathbf x&=\frac{N'\sum_k\bigl(\sum_{i\ge k}x_i\bigr)^2-\bigl(\sum_i i\,x_i\bigr)^2}{N'^2},\\
+  \mathbf x^{\mathsf T}\bA_{\mathrm{CPR}}^{(2)}\mathbf x&=\frac{N'\Bigl[\sum_k\bigl(\sum_{i\ge k}x_i\bigr)^2+\Delta\bigl(\sum_ix_i\bigr)^2\Bigr]-\bigl(\sum_i(i+\Delta)\,x_i\bigr)^2}{N'^2}.
+\end{align}
+Insgesamt kostet ein Lag $O(Nm^2)$ Operationen. Die Basis $\bp_r$ wird numerisch stabil per QR-Zerlegung
+der auf dem Gitter ausgewerteten Legendre-Polynome gebildet, nicht der Monome. Implementiert ist das in
+\texttt{akf\_derivations\_figure.m} (lokale Funktion \texttt{akf\_AF}).
+
+\subsection{Kontinuumskern}
+\paragraph{Schritt P.1.} Sei $W_u=\int_0^1\mathbf 1\{v\le u\}\,\mathrm dB_v$ die Brownsche Bewegung des Papers und
+$W^{(m)}=(\mathrm I-\Pi_m)W$ ihr Residuum nach der Projektion $\Pi_m$ in $L^2[0,1]$ auf die Polynome vom
+Grad $\le m$. Eine Orthonormalbasis ist $q_r(t)=\sqrt{2r+1}\,\tilde P_r(t)$ mit den verschobenen
+Legendre-Polynomen $\tilde P_r(t)=P_r(2t-1)$.
+
+\paragraph{Schritt P.2.} Es ist $W^{(m)}_t=\int_0^1g_v(t)\,\mathrm dB_v$ mit
+$g_v=(\mathrm I-\Pi_m)\mathbf 1_{[v,1]}$. Damit wird
+$\int_0^1(W^{(m)}_t)^2\mathrm dt=\iint k_m(u,v)\,\mathrm dB_u\mathrm dB_v$ mit
+\begin{equation}
+  k_m(u,v)=\bigl\langle g_u,g_v\bigr\rangle=\bigl\langle\mathbf 1_{[u,1]},(\mathrm I-\Pi_m)\mathbf 1_{[v,1]}\bigr\rangle
+  =1-\max(u,v)-\sum_{r=0}^m\Psi_r(u)\Psi_r(v)
+\end{equation}
+und $\Psi_r(u):=\langle q_r,\mathbf 1_{[u,1]}\rangle=\int_u^1q_r(t)\,\mathrm dt$.
+
+\paragraph{Schritt P.3.} Der Term $r=0$ ($\Psi_0=1-u$) ergibt
+$1-\max(u,v)-(1-u)(1-v)=\min(u,v)-uv=k_0(u,v)$, also
+\begin{equation}
+  \boxed{\;k_m(u,v)=\min(u,v)-uv-\sum_{r=1}^m\Psi_r(u)\Psi_r(v)\;}
+  \label{eq:af_kernel}
+\end{equation}
+als Kontinuumsgegenstück zu~\eqref{eq:af_matrix} ($[\bw_r]_j\approx\pm\Psi_r(j/N')$).
+
+\paragraph{Schritt P.4.} Aus $(2r+1)P_r=P'_{r+1}-P'_{r-1}$ und $\int_0^1q_r=0$ ($r\ge1$) folgt
+\begin{equation}
+  \Psi_r(u)=\frac{\tilde P_{r-1}(u)-\tilde P_{r+1}(u)}{2\sqrt{2r+1}},\qquad r\ge1,
+\end{equation}
+explizit $\Psi_1=\sqrt3\,u(1-u)$, $\Psi_2=\sqrt5\,u(1-u)(2u-1)$ und $\Psi_3=\sqrt7\,u(1-u)(5u^2-5u+1)$.
+Alle $\Psi_r$ ($r\ge1$) verschwinden bei $u=0$ und $u=1$.
+
+\subsection{Mittelwert und Varianz für allgemeines \texorpdfstring{$m$}{m}}
+\label{sec:af_moments}
+Wegen $\int_0^1\tilde P_j\tilde P_k=\delta_{jk}/(2j+1)$ ist
+$\int_0^1\Psi_r^2=\frac{1}{4(2r+1)}\bigl[\frac1{2r-1}+\frac1{2r+3}\bigr]=\frac1{2(2r-1)(2r+3)}$.
+Die Summe über $r$ teleskopiert, und mit $\int_0^1k_0(u,u)\,\mathrm du=\frac16$ folgt
+\begin{equation}
+  \boxed{\;\mu_m\approx\sph^2N'\,\frac{m+1}{2(2m+1)(2m+3)}\;}
+  \label{eq:mu_m}
+\end{equation}
+Dasselbe liefert die Spektraldarstellung des Papers, Gl.~(apdx:adaptive:final\_result), mit den
+Eigenwerten $1/(4\zeta_{q,i}^2)$ für $q=m-1$ und $q=m$~\cite{ai2014}. Für die Nullstellen $\zeta_{q,i}$ der
+sphärischen Bessel-Funktion $j_q$ gelten die Rayleigh-Summen~\cite{watson}
+$\sum_i\zeta_{q,i}^{-2}=\frac1{2(2q+3)}$ und $\sum_i\zeta_{q,i}^{-4}=\frac1{2(2q+3)^2(2q+5)}$ (wegen
+$j_q\propto J_{q+1/2}$ und $\sum_ij_{\nu,i}^{-2}=\frac1{4(\nu+1)}$,
+$\sum_ij_{\nu,i}^{-4}=\frac1{16(\nu+1)^2(\nu+2)}$). Aus $C(0)=2\sph^4\sum_i\lambda_i^2$ folgt
+\begin{equation}
+  \boxed{\;C_m(0)\approx\frac{\sph^4N'^2}{16}\Bigl[\frac1{(2m+1)^2(2m+3)}+\frac1{(2m+3)^2(2m+5)}\Bigr]\;}
+  \label{eq:var_m}
+\end{equation}
+und daraus die relative Schwankung
+\begin{equation}
+  \frac{C_m(0)}{\mu_m^2}=\frac{(2m+3)(2m+5)+(2m+1)^2}{4(m+1)^2(2m+5)}\approx\frac1m\quad(m\gg1).
+  \label{eq:cv_m}
+\end{equation}
+Die Formeln gelten auch für $m=0$: Die Familie $q=-1$ gehört zu $j_{-1}(x)=\cos(x)/x$ mit
+$\zeta_{-1,i}=(i-\frac12)\pi$, und~\eqref{eq:var_m} ergibt $\sph^4N'^2/45$. Die exakte Integration von
+$\iint k_m^2$ mit~\eqref{eq:af_kernel} bestätigt~\eqref{eq:var_m} für $m=0,\dots,10$ (Abschnitt~\ref{sec:validation}).
+
+\note{\texttt{HIWI.pdf}, Tabelle S.~19, gibt $E/(\sph^2N)=0{,}0657$, $0{,}0419$, $0{,}0308$ für $m=1,2,3$ an.
+Das liegt $1{,}5$--$3\,\%$ unter~\eqref{eq:mu_m} ($1/15$, $3/70$, $2/63$), weil die Reihe
+$\sum_i\zeta^{-2}$ nur wie $1/n$ konvergiert und abgeschnitten wurde; die Varianzspalte stimmt auf sechs
+Stellen. Im Code bricht \texttt{calculate\_theoretical\_eigenvalues\_compensation.m} nach 300 Nullstellen
+je Familie ab. Der Mittelwert aus \texttt{calculate\_theoretical\_moments.m} liegt deshalb für $m=1,2,3$
+um $0{,}25$, $0{,}39$ und $0{,}53\,\%$ zu tief; die Varianz ist unberührt. Der Rest der Reihe ist je Familie
+etwa $1/(4\pi^2n)$ bei $n$ Nullstellen.}
+
+\subsection{AKF}
+\label{sec:af_akf}
+Auf dem Gebiet $u\le v$ sind $k_m(u,v)$ und $k_m(u+\delta,v+\delta)$ Polynome (Zweig $\min=u$). Das
+Integral~\eqref{eq:continuum} lässt sich daher exakt in rationaler Arithmetik auswerten; wegen der Symmetrie
+genügt das Doppelte des Integrals über $u\le v$. Das Ergebnis hat die Form
+\begin{equation}
+  \boxed{\;I_m(\delta)=s^4\,g_m(s),\qquad s=1-\delta,\qquad g_m(s)=\sum_{k=0}^{4m+2}c_{m,k}\,s^k\;}
+  \label{eq:af_cont}
+\end{equation}
+mit den Koeffizienten aus Tabelle~\ref{tab:poly}; für $\delta\ge1$ ist $I_m=0$. Zum Beispiel ist
+\begin{equation}
+  I_1(\delta)=s^4\Bigl(\frac1{12}-\frac{2s}5+\frac{7s^2}9-\frac{16s^3}{21}+\frac{47s^4}{120}-\frac{s^5}{10}
+  +\frac{s^6}{100}\Bigr).
+\end{equation}
+
+\begin{table}[t]
+\centering
+\caption{Koeffizienten $c_{m,k}$ von $g_m(s)=\sum_kc_{m,k}s^k$ in $I_m(\delta)=s^4g_m(s)$, $s=1-\delta$
+(exakte rationale Integration von~\eqref{eq:continuum} mit~\eqref{eq:af_kernel}). Kontrollen:
+$c_{m,0}=1/12$ nach~\eqref{eq:tail} und $\sum_kc_{m,k}=I_m(0)=C_m(0)/(2\sph^4N'^2)$
+nach~\eqref{eq:var_m}.}
+\label{tab:poly}
+\begin{tabular}{rrrrr}
+\toprule
+$k$ & $m=0$ & $m=1$ & $m=2$ & $m=3$\\
+\midrule
+0  & $1/12$  & $1/12$    & $1/12$       & $1/12$\\
+1  & $-1/10$ & $-2/5$    & $-9/10$      & $-8/5$\\
+2  & $1/36$  & $7/9$     & $17/4$       & $124/9$\\
+3  &         & $-16/21$  & $-236/21$    & $-480/7$\\
+4  &         & $47/120$  & $367/20$     & $1319/6$\\
+5  &         & $-1/10$   & $-872/45$    & $-482$\\
+6  &         & $1/100$   & $7069/525$   & $26221/35$\\
+7  &         &           & $-214/35$    & $-64910/77$\\
+8  &         &           & $367/210$    & $524329/756$\\
+9  &         &           & $-2/7$       & $-26282/63$\\
+10 &         &           & $1/49$       & $79991/441$\\
+11 &         &           &              & $-10490/189$\\
+12 &         &           &              & $635/56$\\
+13 &         &           &              & $-25/18$\\
+14 &         &           &              & $25/324$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Eigenschaften} (exakt nachgerechnet für $m=0,\dots,10$).
+\begin{itemize}
+  \item $\rho_m\ge0$ (Korollar~\ref{cor:general}(c)) und monoton fallend auf $[0,1]$.
+  \item \textbf{Kleine Lags:} $\rho_m'(0)=0$ und $-I_m''(0)=\frac1{2(2m+1)(2m+3)}$, also
+        \begin{equation}
+          \rho_m(\delta)=1-\kappa_m\delta^2+O(|\delta|^3),\qquad
+          \kappa_m=\frac{8(2m+1)(2m+3)(2m+5)}{(2m+3)(2m+5)+(2m+1)^2},
+        \end{equation}
+        mit $\kappa_m=7{,}5;\ 19{,}1;\ 28{,}6;\ 37{,}5$ für $m=0,\dots,3$ und $95{,}1$ für $m=10$. Die
+        Einschrittvarianz der EEPN-Leistung hängt nicht von $\Ncd$ ab:
+        \begin{equation}
+          \operatorname{Var}\bigl(\sigma^2_{\ell+1}-\sigma^2_\ell\bigr)=2\bigl(C(0)-C(1)\bigr)
+          \approx\frac{\sph^4}{(2m+1)(2m+3)}
+          \label{eq:step_var}
+        \end{equation}
+        (bei $\Ncd=8872$ exakt diskret bestätigt: $1/3$, $1/15$, $1/35$, $1/63$, $1/483$ für
+        $m=0,1,2,3,10$).
+  \item \textbf{Form:} Die Krümmung wächst etwa wie $8m$: Die AKF fällt für großes $m$ auf der Skala
+        $\delta\sim1/m$ zunächst schnell ab. Die Halbwertsbreite $\delta_{1/2}$ bleibt dagegen bei
+        $0{,}25$ bis $0{,}37$ (Tabelle~\ref{tab:overview}), und es bilden sich Schultern (Abb.~\ref{fig:akf}b).
+        Die Korrelationslänge wird vom CD-Memory bestimmt, nicht von $m$.
+  \item \textbf{Bezug zum Code:} $m=1$ ist das Modell von \texttt{calculate\_EEPN\_distortion\_power\_\allowbreak timing\_recovery.m},
+        das kanonische Setup (\texttt{compare\_compensation\_schemes.m}) verwendet $m=10$.
+\end{itemize}
+
+\subsection{Alternativer Weg: Abstandsmatrix und Legendre-Moden}
+\label{sec:af_alt}
+Der Weg über die Gram-Matrix der Inkremente, Gl.~\eqref{eq:af_matrix} und~\eqref{eq:af_overlap}, lässt sich
+deutlich kürzer führen, wenn man statt der Inkremente direkt mit den Residuen beider Fenster rechnet.
+
+\paragraph{Exakt diskret in einer Zeile.} Seien $\boldsymbol\varphi^{(1)}_j=\varphi_{\ell-M+j}$ und
+$\boldsymbol\varphi^{(2)}_k=\varphi_{\ell+\Delta-M+k}$ ($j,k=0,\dots,N$) die Phasen der beiden Fenster und
+$\mathbf r^{(i)}=\mathbf R_m\boldsymbol\varphi^{(i)}$ ihre Residuen. Relativ zur Referenz $\varphi_{\ell-M}$ ist
+\begin{equation}
+  \operatorname{Cov}\bigl(\varphi^{(1)}_j,\varphi^{(2)}_k\bigr)=\sph^2\min(j,k+\Delta)
+  =\frac{\sph^2}{2}\bigl(j+k+\Delta-|j-k-\Delta|\bigr).
+\end{equation}
+$\mathbf R_m$ entfernt in jedem Index die Konstanten, also verschwinden alle Terme, die nur von $j$ oder nur von
+$k$ abhängen. Es bleibt
+$\operatorname{Cov}(\mathbf r^{(1)},\mathbf r^{(2)})=-\frac{\sph^2}{2}\,\mathbf R_m\mathbf G_\Delta\mathbf R_m$ mit der
+verschobenen Abstandsmatrix $[\mathbf G_\Delta]_{jk}=|j-k-\Delta|$. Für gaußsche Vektoren gilt
+$\operatorname{Cov}(\lVert\mathbf r^{(1)}\rVert^2,\lVert\mathbf r^{(2)}\rVert^2)=2\lVert\operatorname{Cov}(\mathbf r^{(1)},\mathbf r^{(2)})\rVert_F^2$,
+und mit $\sigma^2_\ell=\lVert\mathbf r^{(1)}\rVert^2/N'$ folgt
+\begin{equation}
+  \boxed{\;C_m(\Delta)=\frac{\sph^4}{2N'^2}\,\bigl\lVert\mathbf R_m\,\mathbf G_\Delta\,\mathbf R_m\bigr\rVert_F^2\;}
+  \label{eq:af_distance}
+\end{equation}
+Das ist exakt und gilt für alle drei Verfahren, wenn $\mathbf R_m$ durch den jeweiligen Residuenoperator ersetzt
+wird. Für CPR ($\mathbf R_0=\mathbf I-\mathbf E/N'$) ist $\mathbf R_0\mathbf G_\Delta\mathbf R_0$ die doppelt
+zentrierte Abstandsmatrix. Für LO-PC ($\mathbf I-\mathbf 1\mathbf e_M^{\mathsf T}$ links, transponiert rechts) sind
+die Einträge $-2$ mal die gemeinsamen Inkremente zweier Arme; das ist der Zählweg aus Abschnitt~\ref{sec:lo}. Zur
+Auswertung genügt mit $\mathbf R_m=\mathbf I-\mathbf Q\mathbf Q^{\mathsf T}$ ($\mathbf Q=[\bp_0,\dots,\bp_m]$)
+\begin{equation}
+  \bigl\lVert\mathbf R_m\mathbf G_\Delta\mathbf R_m\bigr\rVert_F^2
+  =\lVert\mathbf G_\Delta\rVert_F^2-\lVert\mathbf Q^{\mathsf T}\mathbf G_\Delta\rVert_F^2
+  -\lVert\mathbf G_\Delta\mathbf Q\rVert_F^2+\lVert\mathbf Q^{\mathsf T}\mathbf G_\Delta\mathbf Q\rVert_F^2 ;
+\end{equation}
+$\mathbf G_\Delta$ ist eine Toeplitz-Matrix, die Produkte gehen also per FFT.
+
+\paragraph{Kontinuum: Legendre-Moden.} Wegen der Vollständigkeit der $q_r$ in $L^2[0,1]$ (Parseval) ist
+$k_0(u,v)=\sum_{r\ge1}\Psi_r(u)\Psi_r(v)$ und mit~\eqref{eq:af_kernel}
+$k_m(u,v)=\sum_{r>m}\Psi_r(u)\Psi_r(v)$. Eingesetzt in~\eqref{eq:continuum} faktorisiert das Doppelintegral:
+\begin{equation}
+  \boxed{\;I_m(\delta)=\sum_{r>m}\sum_{r'>m}c_{rr'}(\delta)^2,\qquad
+  c_{rr'}(\delta):=\int_0^{1-\delta}\Psi_r(u)\,\Psi_{r'}(u+\delta)\,\mathrm du\;}
+  \label{eq:af_modes}
+\end{equation}
+$c_{rr'}(\delta)$ ist die Kreuzkorrelation der Residuenmoden $r$ und $r'$ zweier um $\delta$ verschobener
+Fenster. Zwei Folgerungen:
+\begin{itemize}
+  \item Jede weitere Ordnung streicht nur nichtnegative Terme. Also ist $C_{m+1}(\Delta)\le C_m(\Delta)$ für
+        \emph{jedes} $\Delta$, nicht nur für die Varianz.
+  \item Bei $\delta=0$ koppeln nur $r'\in\{r,r\pm2\}$, denn $\Psi_r$ besteht aus $\tilde P_{r\pm1}$.
+\end{itemize}
+Zum Rechnen ist~\eqref{eq:af_modes} ungünstig, da der Abbruch nach $R$ Moden einen Fehler $O(R^{-3})$ lässt.
+Trennt man die endlich vielen Moden $r\le m$ ab und summiert den Rest über die Vollständigkeit, entsteht wieder
+die Matrixformel~\eqref{eq:af_overlap} bzw.\ ihr Kontinuumsgegenstück, aus dem Tabelle~\ref{tab:poly} stammt.
+
+%==========================================================================================
+\section{Folgerung: Blockmittel}
+\label{sec:block}
+
+Die Simulation mittelt Leistungen über ein gleitendes Fenster der Länge $L$
+(\texttt{estimate\_moving\_error\_power.m}). Für das Blockmittel
+$\bar\sigma^2_\ell=\frac1L\sum_{p=0}^{L-1}\sigma^2_{\ell+p}$ folgt aus der Stationarität für jedes
+Verfahren (\texttt{HIWI.pdf}, S.~9)
+\begin{equation}
+  \Phi_L(\Delta)=\sum_{d=-(L-1)}^{L-1}\frac{L-|d|}{L^2}\,\Phi(\Delta+d),\qquad
+  \operatorname{Var}(\bar\sigma^2_\ell)=\frac1{L^2}\sum_{|\Delta|<L}(L-|\Delta|)\,C(\Delta).
+  \label{eq:block}
+\end{equation}
+Die AKF wird also mit einem Dreieck gefaltet (Ebene~2 in \texttt{compare\_CPR\_AKF.m}). Für $L\ge N$ folgt
+mit~\eqref{eq:continuum}
+\begin{equation}
+  \operatorname{Var}(\bar\sigma^2_\ell)\approx\sph^4\Bigl[4J\,\frac{N'^3}{L}-4K\,\frac{N'^4}{L^2}\Bigr],\qquad
+  J:=\int_0^1I(\delta)\,\mathrm d\delta,\quad K:=\int_0^1\delta\,I(\delta)\,\mathrm d\delta,
+  \label{eq:block_var}
+\end{equation}
+mit den Werten aus Tabelle~\ref{tab:block}. Für CPR ist das $N'^3/(63L)-N'^4/(280L^2)$, die Formel aus
+\texttt{HIWI.pdf}, S.~10. Für $L<N$ wertet man~\eqref{eq:block} direkt mit den Polynomen aus. Die
+gemessene Fehlerleistung enthält zusätzlich die symbolweise Streuung von $|e_\ell|^2$ (vgl.\
+\texttt{modelPower} und \texttt{errorPower} in \texttt{Code/README.md}); \eqref{eq:block_var} gilt für das
+Blockmittel der Modellleistung.
+
+\begin{table}[t]
+\centering
+\caption{Koeffizienten der Blockvarianz~\eqref{eq:block_var} für $L\ge N$ (exakt integriert).}
+\label{tab:block}
+\begin{tabular}{lll}
+\toprule
+Verfahren & $4J$ & $4K$\\
+\midrule
+LO-PC       & $1/40$ & $17/2880$\\
+CPR ($m=0$) & $1/63$ & $1/280$\\
+$m=1$       & $5/4158$ & $1/3150$\\
+$m=2$       & $16/45045$ & $269/2910600$\\
+$m=3$       & $512/3357585$ & $89/2270268$\\
+$m=10$      & $7{,}7635\cdot10^{-6}$ & $271/139973400$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==========================================================================================
+\section{Numerische Prüfung}
+\label{sec:validation}
+
+\paragraph{Exakte Formeln gegen explizite Matrizen.} Für $\Ncd=16$ und $30$ wurden $\bH$ und $\bA$ direkt
+aus \texttt{09\_derivation.tex} gebildet und~\eqref{eq:general} per Doppelsumme ausgewertet (alle Lags
+$0\le\Delta\le N+2$). Die maximalen relativen Abweichungen betragen
+$8\cdot10^{-16}$ für~\eqref{eq:cpr_exact} und für \texttt{calculate\_theoretical\_akf\_CPR('exact')},
+$8\cdot10^{-16}$ für~\eqref{eq:lo_exact} und $6\cdot10^{-14}$ für~\eqref{eq:af_overlap} mit $m=1,2,3$.
+Die Polynome~\eqref{eq:cpr_exact} und~\eqref{eq:lo_T} wurden zusätzlich durch exakte Interpolation
+ganzzahliger Brute-Force-Summen bestimmt ($\Ncd\le14$) und exakt bis $\Ncd=22$ bzw.\ $M=17$ bestätigt.
+Der alternative Weg über die Arme, Gl.~\eqref{eq:lo_arms}, samt seinen drei Teilformeln stimmt für alle
+$M\le15$ und alle Lags exakt mit der Gram-Matrix-Summe überein. Die Abstandsmatrix-Form~\eqref{eq:af_distance}
+weicht für $\Ncd=12,20,30$ bei LO-PC, CPR und $m=1,2,3$ höchstens um $2\cdot10^{-13}$ (relativ zu $C(0)$) ab. Die
+Moden-Summe~\eqref{eq:af_modes} konvergiert für $m=0,\dots,3$ gegen die Polynome aus Tabelle~\ref{tab:poly}
+(maximale Abweichung $4\cdot10^{-3}$, $6\cdot10^{-5}$, $10^{-6}$ bei $R=40$, $160$, $640$ Moden), und
+$I_{m+1}\le I_m$ gilt für $m=0,1,2$ auf dem ganzen Gitter.
+
+\paragraph{Kontinuumsgrenzwert.} Die Koeffizienten in Tabelle~\ref{tab:poly} und alle exakten Kenngrößen
+in den Tabellen~\ref{tab:overview} und~\ref{tab:block} stammen aus exakter rationaler Integration. Dabei
+wurden~\eqref{eq:mu_m}, \eqref{eq:var_m}, \eqref{eq:cv_m} und die Aussagen zu $\kappa_m$, Positivität und
+Monotonie für $m=0,\dots,10$ exakt bestätigt. Tabelle~\ref{tab:cont_check} vergleicht die
+Kontinuumsformeln mit der exakten diskreten Rechnung.
+
+\begin{table}[t]
+\centering
+\caption{Kontinuum gegen exakt diskret: $\max_\Delta|C_{\mathrm{cont}}(\Delta)-C_{\mathrm{exakt}}(\Delta)|/C_{\mathrm{exakt}}(0)$
+über 61 Lags in $[0,1{,}5\,\Ncd]$, mit der Skala $N$ (wie \texttt{HIWI.pdf}) bzw.\ $N'=N+1$.}
+\label{tab:cont_check}
+\begin{tabular}{lcccc}
+\toprule
+& \multicolumn{2}{c}{$\Ncd=1000$} & \multicolumn{2}{c}{$\Ncd=8872$}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Verfahren & Skala $N$ & Skala $N'$ & Skala $N$ & Skala $N'$\\
+\midrule
+LO-PC       & $2{,}0\cdot10^{-3}$ & $2{,}0\cdot10^{-6}$ & $2{,}3\cdot10^{-4}$ & $2{,}5\cdot10^{-8}$\\
+CPR         & $2{,}0\cdot10^{-3}$ & $2{,}5\cdot10^{-6}$ & $2{,}3\cdot10^{-4}$ & $3{,}2\cdot10^{-8}$\\
+$m=1$       & $2{,}0\cdot10^{-3}$ & $1{,}2\cdot10^{-5}$ & $2{,}3\cdot10^{-4}$ & $1{,}6\cdot10^{-7}$\\
+$m=2$       & $2{,}0\cdot10^{-3}$ & $2{,}7\cdot10^{-5}$ & $2{,}3\cdot10^{-4}$ & $3{,}4\cdot10^{-7}$\\
+$m=3$       & $2{,}0\cdot10^{-3}$ & $4{,}5\cdot10^{-5}$ & $2{,}3\cdot10^{-4}$ & $5{,}7\cdot10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Monte-Carlo mit den Modellfunktionen.} Für $\Ncd=200$ wurden je Verfahren 40 unabhängige
+Wiener-Pfade mit $10^6$ Symbolen auf Symbolrate erzeugt ($\sph^2=1$, \texttt{cfg.oversampling\_factor = 1}).
+Die Modellfunktionen aus \texttt{Code/} wurden darauf
+angewendet, die Ränder ($2\Ncd$) verworfen und die Roh-AKF bei den Lags
+$0,\frac N8,\frac N4,\frac N2,\frac{3N}4,N,\frac{3N}2$ geschätzt. Als Kontrollvariable diente der bekannte
+Mittelwert. Tabelle~\ref{tab:mc} zeigt die Abweichungen zur exakten diskreten Theorie; alle 42 Vergleiche
+liegen innerhalb $|z|<2{,}4$. Für CPR im kanonischen Setup ($\Ncd=8872$) ergab
+\texttt{compare\_CPR\_AKF.m} mit \texttt{run\_mode='long'} ($200\times5\cdot10^6$ Symbole) eine
+rms-Abweichung von $0{,}08\,\%$ über alle Lags.
+
+\begin{table}[t]
+\centering
+\caption{Monte-Carlo ($\Ncd=200$, $40\times10^6$ Symbole je Verfahren) gegen die exakte diskrete Theorie.}
+\label{tab:mc}
+\begin{tabular}{llccc}
+\toprule
+Verfahren & Modellfunktion & Mittelwert & AKF (7 Lags) & $\max|z|$\\
+\midrule
+LO-PC & \texttt{\dots\_LO\_phase\_cancellation} & $+0{,}09\,\%$ & $-0{,}09$ bis $+0{,}06\,\%$ & $0{,}9$\\
+CPR   & \texttt{\dots\_CPR} & $-0{,}19\,\%$ & $-0{,}26$ bis $+0{,}18\,\%$ & $2{,}3$\\
+$m=1$ & \texttt{\dots\_full\_compensation} & $+0{,}07\,\%$ & $-0{,}01$ bis $+0{,}07\,\%$ & $1{,}0$\\
+$m=1$ & \texttt{\dots\_timing\_recovery} & $+0{,}07\,\%$ & $-0{,}15$ bis $-0{,}02\,\%$ & $1{,}9$\\
+$m=2$ & \texttt{\dots\_full\_compensation} & $-0{,}14\,\%$ & $-0{,}03$ bis $+0{,}03\,\%$ & $0{,}7$\\
+$m=3$ & \texttt{\dots\_full\_compensation} & $+0{,}09\,\%$ & $-0{,}08$ bis $+0{,}02\,\%$ & $1{,}4$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Blockvarianz.} \eqref{eq:block_var} mit Tabelle~\ref{tab:block} weicht bei $\Ncd=8872$ und
+$L\in\{N,2N,5N,20N\}$ um weniger als $6\cdot10^{-8}$ von der exakten Summe~\eqref{eq:block} ab
+(CPR und LO-PC).
+
+%==========================================================================================
+\section{Hinweise für den Code}
+\label{sec:code}
+\begin{itemize}
+  \item \texttt{calculate\_theoretical\_akf\_CPR(\dots,'closed\_form')} verwendet die HIWI-Skala $N$. Mit
+        $N'=\Ncd+1$ sänke die Abweichung zur exakten Formel bei $\Ncd=8872$ von $2{,}8\cdot10^{-4}$ auf
+        etwa $3\cdot10^{-8}$.
+  \item Für LO-PC und die Ordnung~$m$ sind~\eqref{eq:lo_exact} und~\eqref{eq:af_overlap} in
+        \texttt{akf\_derivations\_figure.m} implementiert (lokale Funktionen \texttt{akf\_LO},
+        \texttt{akf\_AF}). Damit ließe sich \texttt{compare\_CPR\_AKF.m} auf diese Verfahren erweitern.
+  \item Der Mittelwert aus den abgeschnittenen Bessel-Eigenwerten ist für $m\ge1$ um einige Promille
+        zu klein (Abschnitt~\ref{sec:af_moments}); \eqref{eq:mu_m} gibt den exakten Grenzwert.
+\end{itemize}
+
+%==========================================================================================
+\begin{thebibliography}{9}
+\bibitem{hiwi}
+\texttt{KnowledgeDataBase/BachelorStudi/HIWI.pdf}: Abschnitte „Derivation CPR``, „Derivation
+autocorrelation``, „Block length depending on variance``, „Derivation LO Phase compensation`` und
+„Derivation n-th order polynomial reconstruction``.
+
+\bibitem{paper_appendix}
+\texttt{Tex\_Code/tex\_files/09\_derivation.tex}: Anhang des Papers (gemeinsame quadratische Form,
+LO-PC, CPR, adaptive Filterung).
+
+\bibitem{isserlis1918}
+L.~Isserlis, „On a formula for the product-moment coefficient of any order of a normal frequency
+distribution in any number of variables``, \emph{Biometrika}, Bd.~12, Nr.~1/2, S.~134--139, 1918.
+
+\bibitem{ai2014}
+X.~Ai und W.~V.~Li, „Karhunen--Loève expansions for the $m$-th order detrended Brownian motion``,
+\emph{Science China Mathematics}, Bd.~57, Nr.~10, S.~2043--2052, 2014.
+
+\bibitem{watson}
+G.~N.~Watson, \emph{A Treatise on the Theory of Bessel Functions}, 2.~Aufl., Cambridge University Press,
+1944, §15.51 (Rayleigh-Summen der Nullstellen).
+
+\bibitem{fortiana1997}
+J.~Fortiana und C.~M.~Cuadras, „A family of matrices, the discretized Brownian bridge, and
+distance-based regression``, \emph{Linear Algebra and its Applications}, Bd.~264, S.~173--188, 1997.
+\end{thebibliography}
+
+\end{document}

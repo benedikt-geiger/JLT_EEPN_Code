@@ -9,30 +9,26 @@
 %   a minute at the reference parameters below, versus seconds for
 %   'phase_based'/'data_aided'.
 %
-%   Reference parameters match compare_compensation_schemes.m (ECOC26
-%   system model, Tex_Code/tex_files/02_system_model.tex).
+%   System parameters come from configs/system_config.m, as in
+%   compare_compensation_schemes.m (default 'Terrestrial', noise-free).
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
 
 rng(1);
 
-%% Parameters
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
+%% Parameters
 cfg.mod_order = 16;                         % Modulation format
 cfg.oversampling_factor = 2;                % Oversampling factor
 
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 2e5;         % Number of modulation symbols
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.CPR_window_length = 500;                % Data-aided/blind CPR averaging window (order-0 stage)
 cfg.CPR_BPS_num_test_phases = 32;           % Trial angles for the blind mode's CPR order-0 stage
@@ -60,7 +56,7 @@ cfg.full_compensation_blind_lm_damping = 1e-5;   % Levenberg-Marquardt relative 
 % more than 8 iterations did not help further at these parameters.
 
 cfg = init_parameter(cfg);
-cfg.discard_symbols_analysis = 2*cfg.CD_memory;
+cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);   % >= one filter block (the overlap-add filter leaves the first/last block half empty; matters for N_CD < 500, e.g. 'ZR')
 
 fprintf('CD_memory = %d symbols, discard_symbols_analysis = %d symbols\n', ...
     cfg.CD_memory, cfg.discard_symbols_analysis);

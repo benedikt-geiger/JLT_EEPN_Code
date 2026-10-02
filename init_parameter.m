@@ -12,7 +12,9 @@ function cfg = init_parameter(cfg)
     cfg.D = cfg.D_cd*cfg.fiber_length;                  % Temporal broadening/accumulated dispersion in ns/nm
     cfg.Delta_lambda = (cfg.lambda)^2/cfg.c_0*cfg.symbol_rate; % Sepctral width in wavelength
     cfg.Delta_T = cfg.D*cfg.Delta_lambda;               % Temporal broadening/accumulated dispersion in s
-    cfg.CD_memory = round((cfg.Delta_T*cfg.symbol_rate));     % Temporal broadening/CD memory in samples
+    % Rounded to the nearest EVEN number: the LO-PC eigenvalues, the AKF theory and
+    % the window convention 2*ceil(N_CD/2)+1 all assume an even CD memory.
+    cfg.CD_memory = 2*round(cfg.Delta_T*cfg.symbol_rate/2);   % Temporal broadening/CD memory in samples
 
     % Variance of the Wiener process
     cfg.sigma2_LO = 2*pi*cfg.linewidth*1/(cfg.oversampling_factor*cfg.symbol_rate);

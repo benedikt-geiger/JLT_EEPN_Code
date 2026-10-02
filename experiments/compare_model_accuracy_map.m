@@ -15,14 +15,17 @@
 %   run_mode = 'smoke' (about 2 min) | 'full' (long: ask before running).
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
 
 run_mode = 'smoke';
 
-base.symbol_rate = 130e9; base.linewidth = 115e3; base.fiber_length = 2850;
+system_name = 'Terrestrial';   % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+% Only symbol_rate, D_cd and snr of the config matter here: fiber_length and
+% linewidth are overwritten per cell below (they follow from N_CD and S).
+base = system_config(system_name);
 base.mod_order = 16; base.oversampling_factor = 2;
-base.RRC_roll_off = 0.01; base.RRC_span = 200; base.snr = 1300;
-base.num_transmission_symbols = 2e5; base.D_cd = 23e-12/(1e-9);
+base.RRC_roll_off = 0.01; base.RRC_span = 200;
+base.num_transmission_symbols = 2e5;
 base.compensation_filter_taps = 60; base.compensation_block_length = 1000;
 base.compensation_block_overlap = 0.95;
 
@@ -49,6 +52,10 @@ k_cd = lambda0^2/c00*lim.D_max*lim.L_max;           % N_CD = k_cd*R^2 at maximum
 s_coef = lim.nu_max*sqrt(k_cd);                     % S_max(N_CD) = s_coef*sqrt(N_CD)
 fprintf('Reachable: N_CD up to %.2e, S <= %.2e*sqrt(N_CD) (S up to %.2f)\n', ...
     k_cd*lim.R_max^2, s_coef, s_coef*sqrt(k_cd*lim.R_max^2));
+
+% The named systems of configs/system_config.m, marked in the figures below.
+sys_info = system_config('list');
+sys_info(strcmp({sys_info.name}, 'legacy_2850km')) = [];
 
 %% Simulation on the (N_CD, S) grid
 nN = numel(N_CD_list); nS = numel(S_list);
@@ -125,9 +132,11 @@ for k = 1:2
             end
         end
     end
+    plot([sys_info.N_CD], [sys_info.S], 'p', 'MarkerSize', 14, 'MarkerFaceColor', 'y', 'MarkerEdgeColor', 'k');
+    text([sys_info.N_CD]*1.1, [sys_info.S]*1.25, {sys_info.name}, 'Interpreter', 'none', 'FontWeight', 'bold');
     set(gca, 'XScale', 'log', 'YScale', 'log');
     xlabel('N_{CD} (CD memory in symbols)'); ylabel('S = linewidth \cdot T_{cd}'); title(maps{k, 2});
-    if k == 1, legend('Simulated cells', 'Reachable limit (R<=1 TBd, D<=30, L<=10^4 km, \nu<=1 MHz)', 'Location', 'southeast'); end
+    if k == 1, legend('Simulated cells', 'Reachable limit (R<=1 TBd, D<=30, L<=10^4 km, \nu<=1 MHz)', 'Named systems (system\_config)', 'Location', 'southeast'); end
 end
 
 %% Figure 2: lookup charts (analytic)
@@ -142,6 +151,8 @@ DL_axis = logspace(0, log10(300), 120);                       % ns/nm
 N_CD_map = RR.^2 .* lambda^2 .* (DD*1e-9/1e-9) ./ c0;  % DL in s/m equals ns/nm numerically
 nexttile;
 contour_lookup(RR/1e9, DD, N_CD_map, [10 30 100 300 1e3 3e3 1e4 3e4 1e5]);
+hold on; plot(base.symbol_rate/1e9*ones(size(sys_info)), [sys_info.D_F_ns_per_nm], 'p', 'MarkerSize', 12, 'MarkerFaceColor', 'y', 'MarkerEdgeColor', 'k');
+text(base.symbol_rate/1e9*1.05*ones(size(sys_info)), [sys_info.D_F_ns_per_nm], {sys_info.name}, 'Interpreter', 'none', 'FontWeight', 'bold');
 xlabel('Symbol rate R (GBd)'); ylabel('Accumulated dispersion D\cdot L (ns/nm)'); title('N_{CD} (symbols)');
 
 % (b) accumulated dispersion over D and L
@@ -161,10 +172,12 @@ Tcd_axis = logspace(0, log10(2500), 120);     % ns
 S_map = NU.*TT*1e-9;
 nexttile;
 contour_lookup(NU/1e3, TT, S_map, [1e-4 3e-4 1e-3 3e-3 1e-2 3e-2 0.1 0.3 1 3]);
+hold on; plot([sys_info.linewidth]/1e3, 1e9*[sys_info.N_CD]/base.symbol_rate, 'p', 'MarkerSize', 12, 'MarkerFaceColor', 'y', 'MarkerEdgeColor', 'k');
+text([sys_info.linewidth]/1e3*1.1, 1e9*[sys_info.N_CD]/base.symbol_rate, {sys_info.name}, 'Interpreter', 'none', 'FontWeight', 'bold');
 xlabel('LO linewidth \nu (kHz)'); ylabel('CD memory T_{cd} = N_{CD}/R (ns)'); title('S = \nu\cdot T_{cd}');
 title(tl, 'Lookup: parameters to (N_{CD}, S). T_{cd} = D\cdot L\cdot\lambda^2 R/c_0');
 
-fprintf('Baseline for reference: N_CD = 8872, S = 7.8e-3 (130 GBd, 65.6 ns/nm, 115 kHz).\n');
+fprintf('Named systems (yellow stars in the figures): see the table printed by system_config(''list'') above.\n');
 
 function contour_lookup(X, Y, Z, levels)
 %CONTOUR_LOOKUP Labelled log-log contour chart of the actual values Z.

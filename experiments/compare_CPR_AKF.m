@@ -47,44 +47,51 @@
 %   Tex_Code/tex_files/02_system_model.tex).
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
+
+% Write results to disk (.mat in Code/results/, CSV in Tex_Code/data/)? Default false: a plain run
+% only computes, prints and plots. Set to true deliberately for a (re-)export.
+save_results = false;
 
 %% Run mode and plan
-% 'smoke' takes ~0.5 min; 'full' ~2-3 min (measured ~1.4 s per Level-1
-% replication at 4e6 symbols, ~0.6 s per Level-2 replication at 1e6 symbols).
-run_mode = 'full';                           % 'smoke' | 'full'
+% 'smoke' takes ~0.5 min, 'full' ~2-3 min, 'long' a few more minutes (Level 1
+% carries ~1e9 symbols in total to shrink the Monte-Carlo error of the AKF
+% level: with correlation length N_CD the standard error of the mean power
+% is ~6*sqrt(N_CD/(63*T_total)), i.e. ~0.25 % at 1e9 symbols).
+run_mode = 'long';                           % 'smoke' | 'full' | 'long'
 
 switch run_mode
     case 'smoke'
         plan.M1 = 16;  plan.T1 = 4e6;        % Level 1: replications, symbols per replication
         plan.M2 = 8;   plan.T2 = 1e6;        % Level 2
+        plan.seed_offset1 = 0;               % Level 1 replication r uses rng(seed_offset1 + r)
     case 'full'
         plan.M1 = 60;  plan.T1 = 5e6;
         plan.M2 = 24;  plan.T2 = 2e6;
+        plan.seed_offset1 = 10000;           % disjoint from the other modes' seeds
+    case 'long'
+        plan.M1 = 200; plan.T1 = 5e6;
+        plan.M2 = 24;  plan.T2 = 2e6;
+        plan.seed_offset1 = 100000;
     otherwise
         error('Unknown run_mode "%s".', run_mode);
 end
-plan.seed_offset1 = 0;                       % Level 1 replication r uses rng(seed_offset1 + r)
 plan.seed_offset2 = 1000;                    % Level 2 replication r uses rng(seed_offset2 + r)
 plan.num_lags = 61;                          % Lag grid points for the simulated AKF
 plan.max_lag_over_N = 1.5;                   % Lags run over 0 ... max_lag_over_N*N_CD
 
-%% Parameters ("Konventionelles Setup", see compare_CPR_modes.m)
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
+%% Parameters (same as compare_CPR_modes.m)
 cfg.mod_order = 16;                         % Modulation format
 cfg.oversampling_factor = 2;                % Oversampling factor
 
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = plan.T2;     % Level 2 sequence length (sizes cfg.t/cfg.f); Level 1 uses plan.T1 explicitly
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.CPR_mode = 'phase_based';               % Ideal CPR: local mean of the true LO phase over N_CD+1 symbols
 cfg.block_length_SNR_evaluation = 500;      % Moving-variance window for error-power estimation (Level 2)
@@ -112,7 +119,7 @@ akf_ex = calculate_theoretical_akf_CPR(lags, cfg, 'exact');
 lambda_CPR = calculate_theoretical_eigenvalues_CPR(cfg);
 [mu_theory, var_theory] = calculate_theoretical_moments(lambda_CPR, cfg);   % independent route via eigenvalues
 assert(cfg.system_noise_power < 1e-9*mu_theory, ...
-    'The theoretical AKF excludes additive noise; keep cfg.snr high (or extend the theory by the noise terms).');
+    'The theoretical AKF excludes additive noise; keep cfg.snr high, i.e. do not use system_config(..., ''UseSNR'', true) (or extend the theory by the noise terms).');
 
 mu2_cf = sigma2_symbol^2*N^2/36;                    % plateau of the closed form
 mu2_ex = (N*(N+2)/(6*(N+1))*sigma2_symbol)^2;       % exact plateau, mu^2
@@ -283,21 +290,25 @@ title('Level 2: normalized autocovariance', 'Interpreter', 'tex');
 grid on;
 
 %% Save results (configuration, seeds, MATLAB version, AKF estimates)
-results_dir = fullfile(fileparts(mfilename('fullpath')), '..', 'results');
-if ~exist(results_dir, 'dir')
-    mkdir(results_dir);
+if save_results
+    results_dir = fullfile(fileparts(mfilename('fullpath')), '..', 'results');
+    if ~exist(results_dir, 'dir')
+        mkdir(results_dir);
+    end
+    results.run_mode = run_mode; results.cfg = cfg; results.plan = plan;
+    results.matlab_version = version(); results.lags = lags; results.lags_th = lags_th;
+    results.theory = struct('akf_closed_form', akf_cf, 'akf_exact', akf_ex, 'akf_block_closed_form', akf_block_cf, ...
+        'mu_theory', mu_theory, 'var_theory', var_theory);
+    results.level1 = struct('raw', akf_raw1, 'mean', mean1);
+    results.level2 = struct('raw_chain', akf_raw2_chain, 'mean_chain', mean2_chain, ...
+        'raw_block_model', akf_raw2_model, 'mean_block_model', mean2_model);
+    results_file = fullfile(results_dir, sprintf('compare_CPR_AKF_%s_%s_%s.mat', run_mode, system_name, ...
+        char(datetime('now', 'Format', 'yyyyMMdd_HHmmss'))));
+    save(results_file, 'results');
+    fprintf('\nSaved %s\n', results_file);
+else
+    fprintf('save_results = false: nothing written to disk (set save_results = true at the top of the script to export).\n');
 end
-results.run_mode = run_mode; results.cfg = cfg; results.plan = plan;
-results.matlab_version = version(); results.lags = lags; results.lags_th = lags_th;
-results.theory = struct('akf_closed_form', akf_cf, 'akf_exact', akf_ex, 'akf_block_closed_form', akf_block_cf, ...
-    'mu_theory', mu_theory, 'var_theory', var_theory);
-results.level1 = struct('raw', akf_raw1, 'mean', mean1);
-results.level2 = struct('raw_chain', akf_raw2_chain, 'mean_chain', mean2_chain, ...
-    'raw_block_model', akf_raw2_model, 'mean_block_model', mean2_model);
-results_file = fullfile(results_dir, sprintf('compare_CPR_AKF_%s_%s.mat', run_mode, ...
-    char(datetime('now', 'Format', 'yyyyMMdd_HHmmss'))));
-save(results_file, 'results');
-fprintf('\nSaved %s\n', results_file);
 
 %% Local functions
 function [akf, m] = estimate_akf(x, lags)
@@ -307,7 +318,7 @@ function [akf, m] = estimate_akf(x, lags)
     akf = zeros(1, numel(lags));
     for k = 1:numel(lags)
         d = lags(k);
-        akf(k) = mean(x(1+d:end).*x(1:end-d));
+        akf(k) = (x(1+d:end)'*x(1:end-d))/(numel(x) - d);     % = mean(x(1+d:end).*x(1:end-d)), without temporaries
     end
     m = mean(x);
 end

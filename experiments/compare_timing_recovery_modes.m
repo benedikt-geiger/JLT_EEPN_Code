@@ -2,30 +2,32 @@
 %'phase_based', 'data_aided' (xcorr_fft) and 'blind' (see
 %timing_recovery.m), both as a function of symbol index and as a CCDF.
 %
-%   Reference parameters match compare_compensation_schemes.m (ECOC26
-%   system model, Tex_Code/tex_files/02_system_model.tex).
+%   System parameters come from configs/system_config.m, as in
+%   compare_compensation_schemes.m (default 'Terrestrial', noise-free).
+%   NOTE: this script used to run with 6600 km and snr = 13 dB (with a
+%   stale "noise-free" comment, so noise was on while the theory has none).
+%   The tuning numbers quoted in the comments below (taps / AKF-length
+%   sweeps, model values like 2.713e-3) were measured with that old setup
+%   and are not reproduced by the presets; use system_config(...,
+%   'UseSNR', true) to switch the config's AWGN on.
 
 clear; % close all;
-addpath('..');
+addpath('..'); addpath('../configs');
 
 rng(2);
 
-%% Parameters
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 6600;                    % Fiber length in km
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name, 'UseSNR', true);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
+%% Parameters
 cfg.mod_order = 16;                         % Modulation format
 cfg.oversampling_factor = 2;                % Oversampling factor
 
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 13;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 2e5;         % Number of modulation symbols
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.CPR_window_length = 500;                % Data-aided/blind CPR averaging window (order-0 stage)
 cfg.CPR_BPS_num_test_phases = 32;           % Trial angles for blind_phase_search.m (CPR's 'blind' mode; also used, unmodified, by timing_recovery_mode='blind'/'symbolsync')
@@ -81,7 +83,7 @@ cfg.timing_recovery_blind_xcorr_block_length = 450;     % Block length for blind
 % blind_bps_num_test_phases changes.
 
 cfg = init_parameter(cfg);
-cfg.discard_symbols_analysis = 2*cfg.CD_memory;
+cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);   % >= one filter block (the overlap-add filter leaves the first/last block half empty; matters for N_CD < 500, e.g. 'ZR')
 % Empirically calibrated (see timing_recovery.m and private/estimate_blind_timing_slope_symbolsync.m):
 % ratio to the naive guess 2*pi/CD_memory was 0.539-0.541 across two very
 % different CD_memory values, so this scaling is used rather than a fixed

@@ -2,30 +2,26 @@
 %modes ('phase_based', 'data_aided', 'blind'; see CPR.m), both as a
 %function of symbol index and as a CCDF.
 %
-%   Reference parameters match compare_compensation_schemes.m (ECOC26
-%   system model, Tex_Code/tex_files/02_system_model.tex).
+%   System parameters come from configs/system_config.m, as in
+%   compare_compensation_schemes.m (default 'Terrestrial', noise-free).
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
 
 rng(2);
 
-%% Parameters
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
+%% Parameters
 cfg.mod_order = 16;                         % Modulation format
 cfg.oversampling_factor = 2;                % Oversampling factor
 
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 2e5;         % Number of modulation symbols
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.CPR_window_length = 500;                % Averaging/block window for data_aided/blind CPR
 cfg.CPR_BPS_num_test_phases = 32;           % Trial angles for CPR_mode = 'blind'

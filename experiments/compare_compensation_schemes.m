@@ -2,11 +2,12 @@
 %power for the four receiver compensation stages (LO-PC, CPR, timing
 %recovery, full/adaptive compensation).
 %
-%   Reference parameters follow the ECOC26 system model described in
-%   Tex_Code/tex_files/02_system_model.tex and recommended as the first
-%   reference case in ../README.md. num_transmission_symbols is kept
-%   moderate here for a fast sanity check; increase it for CCDF tails
-%   deep enough to be paper-quality.
+%   The physical system parameters (symbol rate, linewidth, accumulated
+%   dispersion, SNR) come from configs/system_config.m; set system_name
+%   below to switch between 'ZR', 'ZRplus', 'Submarine' and 'Terrestrial'
+%   ('legacy_2850km' reproduces the results from before the presets existed).
+%   num_transmission_symbols is kept moderate here for a fast sanity check;
+%   increase it for CCDF tails deep enough to be paper-quality.
 %
 %   This script replaces Many_Iterations_Clean_TGN_Comparion_Mitigation.m
 %   as the validation harness for the eight compensation functions in
@@ -15,26 +16,22 @@
 %   counterparts).
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
 
 rng(1);
 
-%% Parameters
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
+%% Parameters
 cfg.mod_order = 16;                         % Modulation format
 cfg.oversampling_factor = 2;                % Oversampling factor
 
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 2e5;         % Number of modulation symbols
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.CPR_window_length = 500;                % Averaging/block window for CPR, in symbols (all modes)
 cfg.CPR_mode = 'data_aided';                % 'phase_based' | 'data_aided' | 'blind', see CPR.m
@@ -85,7 +82,7 @@ cfg.full_compensation_blind_lm_damping = 1e-5;    % Levenberg-Marquardt relative
 % further at these reference parameters.
 
 cfg = init_parameter(cfg);
-cfg.discard_symbols_analysis = 2*cfg.CD_memory;
+cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);   % >= one filter block (the overlap-add filter leaves the first/last block half empty; matters for N_CD < 500, e.g. 'ZR')
 
 fprintf('CD_memory = %d symbols, discard_symbols_analysis = %d symbols\n', ...
     cfg.CD_memory, cfg.discard_symbols_analysis);

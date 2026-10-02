@@ -34,6 +34,16 @@ function [Rx_symbols_model, info] = apply_eepn_allpass_model(Tx_symbols, Rx_phi,
 %   selects the sign in phi_sym(center + offset_sign*n*scale) and exists
 %   only to verify this convention numerically.
 %
+%   opts.backend selects the convolution: 'block' (default, unchanged
+%   original: conv(...,'same') per block) or 'fft' (overlap-save with
+%   batched FFTs, computes only the kept samples; much faster for long
+%   filters/large N_CD). Both share the same block schedule and agree to
+%   floating-point precision whenever taps <= guard = floor(overlap/2)
+%   (see experiments/test_allpass_backend_equivalence.m); for taps > guard
+%   the 'block' backend truncates the filter at the block edges and the
+%   backends differ by design. opts.chunk_elements (default 4e6) bounds
+%   the matrix size per FFT chunk of the 'fft' backend.
+%
 %   Rx_symbols_model is a column vector. Samples before the first block,
 %   in its guard region and past the last full block are left at zero;
 %   these must be excluded from every analysis, as for the compensation

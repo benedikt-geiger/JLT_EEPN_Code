@@ -4,8 +4,8 @@
 %Equalization-Enhanced Phase Noise on DSP in Optical Coherent Receivers",
 %JLT 2025 (KnowledgeDataBase/Paper/Balduci_jlt.pdf, Eq. (13)).
 %
-%   Reference parameters follow the ECOC26 system model, identical to
-%   ../compare_compensation_schemes.m ("Konventionelles Setup").
+%   System parameters come from configs/system_config.m, identical to
+%   compare_compensation_schemes.m (default 'Terrestrial', noise-free).
 %
 %   The paper derives Eq. (13) for a windowed linear-slope fit applied
 %   directly to the LO phase noise Rx_phi at the OVERSAMPLED rate fsam.
@@ -24,28 +24,24 @@
 %   documentation for the derivation.
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
 
 rng(1);
 
-%% Parameters ("Konventionelles Setup", see ../compare_compensation_schemes.m)
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
+%% Parameters (same as compare_compensation_schemes.m)
 cfg.mod_order = 16;                         % Modulation format
 cfg.oversampling_factor = 2;                % Oversampling factor
 
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 2e6;         % Number of modulation symbols (raised vs. the 2e5
 % default in compare_compensation_schemes.m for adequate PSD frequency
 % resolution/averaging; start smaller for a fast sanity run if needed).
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.timing_recovery_mode = 'phase_based';           % overwritten per case below
 cfg.timing_recovery_data_aided_algorithm = 'xcorr_fft';
@@ -67,7 +63,7 @@ cfg = init_parameter(cfg);
 cfg.beta_2 = cfg.lambda^2/(2*pi*cfg.c_0)*cfg.D_cd;
 
 half = ceil(cfg.CD_memory/2);
-cfg.discard_symbols_analysis = 2*cfg.CD_memory;
+cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);   % >= one filter block (the overlap-add filter leaves the first/last block half empty; matters for N_CD < 500, e.g. 'ZR')
 % Empirically calibrated (see timing_recovery.m and private/estimate_blind_timing_slope_symbolsync.m):
 % ratio to the naive guess 2*pi/CD_memory was 0.539-0.541 across two very
 % different CD_memory values, so this scaling is used rather than a fixed
@@ -118,7 +114,9 @@ a1_bl = discard(phase_fit_bl.slope);
 %    apart, all the way out to the edge of the Nyquist range (see the
 %    theory curve) -- which requires the WELCH WINDOW'S OWN main lobe to
 %    be substantially narrower than that spacing, or the window smears
-%    adjacent nulls together (observed: an 8*half segment with a Kaiser
+%    adjacent nulls together (observed for the former 2850 km reference,
+%    half = 4436, i.e. the numbers below scale with R/half: an 8*half
+%    segment with a Kaiser
 %    beta=12 window, whose main lobe is ~9.6 bins wide, has a ~35 MHz
 %    main lobe against a ~15 MHz true null spacing -- badly under-
 %    resolved). A window_length of ~60*half keeps the Kaiser(12) main

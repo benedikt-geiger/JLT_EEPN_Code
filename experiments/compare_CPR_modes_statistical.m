@@ -32,24 +32,20 @@
 %   distribution.
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
+
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
 %% Parameters (identical to compare_CPR_modes.m, except num_transmission_symbols)
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 6600;                    % Fiber length in km
-
 cfg.mod_order = 16;                         % Modulation format
 cfg.oversampling_factor = 2;                % Oversampling factor
 
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 5e5;         % Number of modulation symbols per replication
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.CPR_window_length = 500;                % Averaging/block window for data_aided/blind CPR
 cfg.CPR_BPS_num_test_phases = 32;           % Trial angles for CPR_mode = 'blind'

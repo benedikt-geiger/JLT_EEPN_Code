@@ -54,22 +54,24 @@
 %   threshold / sum / sum-of-squares kept across replications.
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
+
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
 %% Parameters (same physical system as compare_CPR_modes_deep_tail.m)
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 6600;                    % Fiber length in km
-
 cfg.oversampling_factor = 2;                % Only used by init_parameter.m
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
 cfg.num_transmission_symbols = 5e6;         % Only used by init_parameter.m (cfg.t/cfg.f sizing)
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg = init_parameter(cfg);
 
 %% Downsampling factor
-D_target = 100;                             % Target factor: CD_memory ~20545 -> N_CD_eff ~205
+N_CD_ds_target = 205;                       % Target effective CD memory after downsampling (the former 6600 km run used
+                                            % D = 100 at CD_memory ~20545); D_target follows the CD memory of the system config
+D_target = (cfg.CD_memory + 1)/(N_CD_ds_target + 1);   % Target factor
+assert(D_target >= 2, ['CD_memory = %d (config "%s") is too short for a meaningful downsampling test ' ...
+    '(target N_CD_ds = %d); use a config with a longer CD memory.'], cfg.CD_memory, system_name, N_CD_ds_target);
 % Alignment on the window *sample count* n = N_CD+1 (CPR eigenvalues scale
 % with n): N_CD+1 = D*(N_CD_ds+1), D real-valued. The naive N_CD = D*N_CD_ds
 % leaves an O(1/N_CD_ds) scale bias (~+1/N_CD_ds on mean/eigenvalues, ~2x on

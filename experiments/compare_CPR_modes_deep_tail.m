@@ -38,23 +38,20 @@
 %   of M and N; only runtime grows.
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
+
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
 %% Parameters (subset of compare_CPR_modes_statistical.m: only what
 %  Rx_phi generation, calculate_EEPN_distortion_power_CPR.m and the
 %  theoretical CCDF need -- no modulation format or RRC/CPR-mode
 %  parameters, since no symbols are ever generated here).
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 6600;                    % Fiber length in km
 
 cfg.oversampling_factor = 2;                % Oversampling factor
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 5e6;         % Symbols per replication (cheap: Model-only, no pipeline)
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg = init_parameter(cfg);
 cfg.discard_symbols_analysis = 2*cfg.CD_memory;

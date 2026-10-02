@@ -22,7 +22,9 @@
 %   to Code/experiments/*.m files).
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
+
+system_name = 'Terrestrial';     % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
 
 TED_names = {'Mueller-Muller (decision-directed)', 'Zero-Crossing (decision-directed)', ...
              'Gardner (non-data-aided)', 'Early-Late (non-data-aided)'};
@@ -40,7 +42,7 @@ idx = 0;
 
 for os = oversampling_grid
     for ro = roll_off_grid
-        cfg = build_base_cfg(os, ro, num_symbols_sweep);
+        cfg = build_base_cfg(system_name, os, ro, num_symbols_sweep);
         rng(2);
         [Rx_symbols, Tx_symbols, ~, Rx_symbols_up] = generate_received_symbols(cfg);
         fprintf('\n--- oversampling_factor=%d, RRC_roll_off=%.3f (CD_memory=%d) ---\n', ...
@@ -117,22 +119,18 @@ sgtitle('Symbol synchronizer lock status (red=fail, yellow=lock+slip, green=OK)'
 
 %% ---- Local functions ----
 
-function cfg = build_base_cfg(oversampling_factor, roll_off, num_symbols)
-%BUILD_BASE_CFG Same reference physical parameters as compare_CPR_modes.m,
-%with oversampling_factor/RRC_roll_off/num_transmission_symbols as the
-%swept/reduced quantities.
-    cfg.symbol_rate = 130e9;
-    cfg.linewidth = 115e3;
-    cfg.fiber_length = 2850;
+function cfg = build_base_cfg(system_name, oversampling_factor, roll_off, num_symbols)
+%BUILD_BASE_CFG Same physical parameters as compare_CPR_modes.m (from
+%configs/system_config.m), with oversampling_factor/RRC_roll_off/
+%num_transmission_symbols as the swept/reduced quantities.
+    cfg = system_config(system_name);
     cfg.mod_order = 16;
 
     cfg.oversampling_factor = oversampling_factor;
     cfg.RRC_roll_off = roll_off;
     cfg.RRC_span = 200;
 
-    cfg.snr = 1300;
     cfg.num_transmission_symbols = num_symbols;
-    cfg.D_cd = 23e-12/(1e-9);
 
     cfg.CPR_window_length = 500;
     cfg.block_length_SNR_evaluation = 500;

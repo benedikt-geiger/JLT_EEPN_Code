@@ -11,12 +11,13 @@
 %   Console output only; nothing is written to disk.
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
 
-base.symbol_rate = 130e9; base.linewidth = 115e3; base.fiber_length = 2850;
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+base = system_config(system_name);          % cfg.snr = 1300 dB (noise-free)
 base.mod_order = 16; base.oversampling_factor = 2;
-base.RRC_roll_off = 0.01; base.RRC_span = 200; base.snr = 1300;
-base.num_transmission_symbols = 2e5; base.D_cd = 23e-12/(1e-9);
+base.RRC_roll_off = 0.01; base.RRC_span = 200;
+base.num_transmission_symbols = 2e5;
 base.compensation_filter_taps = 60; base.compensation_block_length = 1000;
 base.compensation_block_overlap = 0.95;
 tol = 1e-10;

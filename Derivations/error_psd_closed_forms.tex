@@ -1,0 +1,396 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,booktabs}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black}
+\usepackage{xcolor}
+\DeclareRobustCommand{\_}{\textunderscore\allowbreak}
+\setlength{\emergencystretch}{3em}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\Rs}{R_{\mathrm{sym}}}
+\newcommand{\Ts}{T_{\mathrm{sym}}}
+\newcommand{\nc}{N_{\mathrm{CD}}}
+\newcommand{\tcd}{\tau_{\mathrm{CD}}}
+\newcommand{\sph}{\sigma_{\mathrm{ph}}}
+\newcommand{\pw}{\sigma^2_{\mathrm{EEPN},\ell}}
+\newcommand{\Leg}{\mathcal{P}}
+\newcommand{\note}[1]{\textcolor{blue!55!black}{\small\itshape #1}}
+
+\title{PSD of the EEPN error power and of the higher-order\\ phase distortions: closed forms and shapes}
+\author{Companion to \texttt{Code/experiments/compare\_error\_PSD.m}}
+\date{1 October 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+\texttt{compare\_timing\_jitter\_PSD.m} and \texttt{compare\_phase\_offset\_PSD.m} compare the PSDs of the
+EEPN-induced timing jitter and phase offset with the theory of Balducci et~al.~\cite{balducci}. This note
+asks whether the overall error $|y_\ell-x_\ell|^2$ and the higher-order phase distortions have the same
+spectral shape. All quantities are genie-aided (true LO phase) and use the symbol-rate CD window of the paper
+($\nc=2M+1$ phase samples, $N=\nc-1$ increments). The exact discrete PSDs are short; the new results are the
+continuum closed forms, the shape metrics, the data-symbol floor of the measured error power, and the spectrum of
+the complex error across the signal band. Every formula was checked numerically
+(Section~\ref{sec:validation}).
+\end{abstract}
+
+\section*{Answer in brief}
+\begin{enumerate}
+\item \textbf{Common scale.} Every PSD below is a function of $\nu\tcd$ only, with $\tcd:=\nc\Ts$ the CD memory
+of the discrete model; the linewidth enters only through the level ($\sph^2$ for phases, $\sph^4$ for powers).
+For the Terrestrial preset, $1/\tcd=17.8$~MHz.
+\item \textbf{Higher-order distortions do not share the timing-jitter shape.} The distortion of order $p$ is the
+LO phase noise passed through the filter $(2p+1)\,j_p^2(\pi\nu\tcd)$ (spherical Bessel function $j_p$); the
+phase offset (order~0) uses $(1-j_0)^2$. Only order~1 (timing jitter) is low-pass. The phase offset and all orders
+$p\ge2$ are band-pass: $\propto\nu^{2p-2}$ below, $\propto\nu^{-4}$ above the peak (phase offset: $\nu^{2}$ and
+$\nu^{-2}$), with peaks at $\nu\tcd=1$ (order~0) and $0.80,\,1.23,\,1.62,\,2.00$ ($p=2,\dots,5$). Higher orders
+fluctuate faster and carry less power.
+\item \textbf{The error power is low-pass with almost the timing-jitter bandwidth, but a different shape.} The
+half-power frequency of the PSD of $\pw$ is $0.62$, $0.66$, $0.55$ and $0.59/\tcd$ for LO-PC, CPR, TR ($P=1$) and
+AF ($P=10$), against $0.58/\tcd$ for the timing jitter. Unlike the timing jitter it has no nulls, its tail is
+$\propto\nu^{-2}$ for LO-PC and $\propto\nu^{-4}$ otherwise, and it has a secondary maximum near twice the peak
+frequency of the lowest uncompensated band-pass order.
+\item \textbf{Measured $|y_\ell-x_\ell|^2$} has the PSD of $\pw$ plus a nearly white floor from the random data
+symbols, about $30$~dB below its value at $\nu=0$ (ratio $\propto\nc$). Below $2/\tcd$ the PSD of
+$|y_\ell-x_\ell|^2$ agrees with that of the model power on the same LO phase path plus this floor to within $5\,\%$.
+\item \textbf{The complex error} $y_\ell-x_\ell$ is not white across the signal band: its PSD is the variance
+profile of the residual phase, $\propto|f|$ (LO-PC), $\propto(f/\Rs)^2+\frac1{12}$ (CPR) and
+$\propto4(f/\Rs)^4-\frac45(f/\Rs)^2+\frac1{12}$ (TR).
+\end{enumerate}
+
+\section{Setting and conventions}
+\label{sec:setting}
+Notation follows \texttt{Tex\_Code/notation.tex}, including its pending section ``PSD experiment
+extensions''. The symbol-rate LO phase $\varphi_\ell$ is a Wiener process with i.i.d.\ increments
+$\Delta\varphi_\ell\sim\mathcal N(0,\sph^2)$, $\sph^2=2\pi\Delta\nu\Ts$. The window around $\ell$ holds
+$\varphi_{\ell+k}$, $k=-M,\dots,M$.
+
+\paragraph{Orders.} Let $\psi_p(k)$ be the real polynomials of degree $p$ that are orthonormal under the
+unweighted sum over $k=-M,\dots,M$, with positive leading coefficients ($\psi_0=\nc^{-1/2}$). The phase offset and
+the orthogonal phase coefficients are
+\begin{equation}
+  \varepsilon^\varphi_\ell=\varphi_\ell-\frac1{\nc}\sum_{k=-M}^{M}\varphi_{\ell+k},\qquad
+  z_{\ell,p}=\frac1{\sqrt{\nc}}\sum_{k=-M}^{M}\psi_p(k)\,\varphi_{\ell+k},\quad p\ge1 .
+  \label{eq:orders}
+\end{equation}
+Expanding the residual phase after LO-PC, $\varphi_{\ell+k}-\varphi_\ell$, in the basis $\psi_0,\dots,\psi_N$
+(Parseval in $\mathbb R^{\nc}$) gives the exact decompositions
+\begin{equation}
+  \sigma^2_{\mathrm{EEPN},\ell,\mathrm{LO}}=(\varepsilon^\varphi_\ell)^2+\sum_{p=1}^{N}z_{\ell,p}^2,\qquad
+  \sigma^{2,(P)}_{\mathrm{EEPN},\ell}=\sum_{p=P+1}^{N}z_{\ell,p}^2 ,
+  \label{eq:decomp}
+\end{equation}
+with $P=0$ for CPR, $P=1$ for TR and general $P$ for AF. We therefore call $\varepsilon^\varphi_\ell$ the
+distortion of order~0 and $z_{\ell,p}$ the distortion of order~$p$; its power is its contribution to $\pw$.
+$\varepsilon^\varphi_\ell$ is the quantity $r$ of \texttt{compare\_phase\_offset\_PSD.m}, and
+$z_{\ell,1}=\sqrt{S_2/\nc}\,a_\ell^{(1)}$ with the slope $a_\ell^{(1)}$ of \texttt{compare\_timing\_jitter\_PSD.m}
+(rad per symbol) and $S_2=\sum_kk^2=M(M+1)(2M+1)/3$.\footnote{The FDPE at $f_k$ sees $\varphi_{\ell-k}$, so the
+order-$p$ coefficient of $\theta^{\mathrm{FDPE}}_\ell(f)$ is $(-1)^pz_{\ell,p}$; the sign does not affect any
+PSD.}
+
+\paragraph{PSD.} For a stationary sequence $x_\ell$ with autocovariance $C_x(\Delta\ell)$, the two-sided PSD per Hz is
+\begin{equation}
+  S_x(\nu)=\Ts\sum_{\Delta\ell}C_x(\Delta\ell)\exp(-\mathrm j2\pi\nu\Ts\Delta\ell),\qquad
+  \int_{-\Rs/2}^{\Rs/2}S_x(\nu)\,\mathrm d\nu=C_x(0),
+\end{equation}
+which matches \texttt{pwelch} with \texttt{fs} set to the symbol rate. The Wiener phase itself has the generalized
+PSD $S_\varphi(\nu)=\sph^2\Ts/(4\sin^2(\pi\nu\Ts))$; it only appears multiplied by filters that vanish at $\nu=0$.
+
+\paragraph{Local symbols.} Used only in this note:
+$\alpha:=\pi\nu\nc\Ts\approx\pi\nu\tcd$ (dimensionless frequency),
+$\Psi_p(\nu):=\sum_{k}\psi_p(k)\exp(-\mathrm j2\pi\nu\Ts k)$,
+$\Leg_p$ the Legendre polynomial of degree $p$,
+$s$ a normalized lag, $J(s)$ a covariance shape, $u=f/\Rs$ the normalized signal frequency ($u_k=k/\nc$ on the
+grid), $\beta_P(u)$ a variance profile, $\kappa_x:=\E\{|x_\ell|^4\}-2$, and $q_\ell$, $G_{\ell,j}$ in Section~\ref{sec:observed}.
+
+\section{Phase distortion of order \texorpdfstring{$p$}{p}}
+\label{sec:orders}
+\subsection{Exact discrete PSD}
+Each quantity in~\eqref{eq:orders} is a window functional $\sum_kw_k\varphi_{\ell+k}$ with $\sum_kw_k=0$, i.e.\ a
+finite filter of the increments, which makes it stationary. Its PSD is $|W(\nu)|^2S_\varphi(\nu)$ with
+$W(\nu)=\sum_kw_k\exp(-\mathrm j2\pi\nu\Ts k)$, or, without the removable singularity at $\nu=0$,
+$\sph^2\Ts|\sum_jb_{p,j}\exp(-\mathrm j2\pi\nu\Ts j)|^2$ with the increment filter $b_{p,j}$ of
+\texttt{notation.tex}. Hence
+\begin{equation}
+  S_{z_p}(\nu)=\frac{|\Psi_p(\nu)|^2}{\nc}\,S_\varphi(\nu),\qquad
+  S_{\varepsilon^\varphi}(\nu)=\Bigl(1-\frac{\sin(\pi\nu\nc\Ts)}{\nc\sin(\pi\nu\Ts)}\Bigr)^{2}S_\varphi(\nu).
+  \label{eq:order_exact}
+\end{equation}
+For $p=1$, \eqref{eq:order_exact} times $\nc/S_2$ is Balducci's Eq.~(13) in the symbol-rate form of
+\texttt{compare\_timing\_jitter\_PSD.m}; $S_{\varepsilon^\varphi}$ is the formula of
+\texttt{compare\_phase\_offset\_PSD.m}. The same exact results are derived in the parallel note
+\texttt{error\_psd\_derivations.tex}.
+
+\subsection{Continuum: a family of spherical-Bessel filters}
+For large $\nc$, $\psi_p(k)=\sqrt{(2p+1)/\nc}\,\Leg_p(2u_k)\,(1+O(\nc^{-1}))$: each sample represents one cell of the
+window, and the cells cover $2u\in[-1,1]$ (the midpoint rule of the paper). With Rayleigh's integral
+$\int_{-1}^{1}\Leg_p(x)\exp(-\mathrm j\alpha x)\,\mathrm dx=2(-\mathrm j)^pj_p(\alpha)$,
+\begin{equation}
+  \frac{\Psi_p(\nu)}{\sqrt{\nc}}\approx\frac{\sqrt{2p+1}}{2}\int_{-1}^{1}\Leg_p(x)\,\mathrm e^{-\mathrm j\alpha x}\,\mathrm dx
+  =\sqrt{2p+1}\,(-\mathrm j)^p\,j_p(\alpha),
+\end{equation}
+and therefore
+\begin{equation}
+  \boxed{\;S_{z_p}(\nu)\approx(2p+1)\,j_p^2(\alpha)\,S_\varphi(\nu),\qquad
+  S_{\varepsilon^\varphi}(\nu)\approx\bigl(1-j_0(\alpha)\bigr)^2S_\varphi(\nu),\qquad\alpha=\pi\nu\tcd .\;}
+  \label{eq:order_bessel}
+\end{equation}
+The order-$p$ distortion is thus the LO phase noise seen through the filter $(2p+1)j_p^2(\pi\nu\tcd)$. For $p=1$ this
+is Balducci's slope filter (his Fig.~2); the higher orders are the next members of the same family, with the
+pass band moving to higher frequencies. Against the exact~\eqref{eq:order_exact}, \eqref{eq:order_bessel} deviates by
+at most $3\cdot10^{-4}$ ($p\le5$) and $4\cdot10^{-3}$ ($p\le10$) for $\nu\tcd<30$ at $\nc=7309$.
+
+\subsection{Shape}
+\begin{itemize}
+\item \textbf{Low frequencies.} $j_p(\alpha)=\alpha^p/(2p+1)!!\,(1+O(\alpha^2))$ and
+$S_\varphi\approx\sph^2\nc^2\Ts/(4\alpha^2)$ give
+\begin{equation}
+  S_{z_p}(\nu)\approx\frac{(2p+1)\,\sph^2\nc^2\Ts}{4\,[(2p+1)!!]^2}\,\alpha^{2p-2}.
+\end{equation}
+Only $p=1$ has a finite value at $\nu=0$, $S_{z_1}(0)=\sph^2\nc^2\Ts/12$, i.e.\ $S_{a^{(1)}}(0)=\sph^2\Ts$, the peak
+value of Balducci's PSD. For $p\ge2$ the PSD vanishes as $\nu^{2p-2}$: phase noise much slower than $\tcd$ is
+almost polynomial over the window, so $z_{\ell,p}$ behaves like the $p$-th derivative of the phase. The phase offset
+rises as $\nu^2$, $S_{\varepsilon^\varphi}\approx\sph^2\nc^2\Ts\alpha^2/144$.
+\item \textbf{High frequencies.} $j_p(\alpha)\approx\sin(\alpha-p\pi/2)/\alpha$: the envelope of $S_{z_p}$ falls as
+$\nu^{-4}$ for every $p\ge1$, with nulls at the zeros of $j_p$ (timing jitter: $\tan\alpha=\alpha$,
+$\nu\tcd=1.430,\,2.459,\,3.471,\dots$). The phase offset instead approaches $S_\varphi\propto\nu^{-2}$: above
+$1/\tcd$ the window mean no longer follows the phase, and the offset is the raw LO phase noise.
+\item \textbf{Peaks.} The phase offset peaks exactly at $\alpha=\pi$ ($\nu\tcd=1$), because the stationarity condition
+$1+\cos\alpha=2\sin\alpha/\alpha$ of $(1-j_0)/\alpha$ holds there. The peaks and half-power bands of all orders are
+listed in Table~\ref{tab:shapes}. The centre frequency grows roughly linearly with the order, by
+$\approx0.35/\tcd$ per order ($p=10$: $3.75$, $p=11$: $4.10$).
+\item \textbf{Power per order.} With $\int_0^\infty j_p^2(\alpha)\alpha^{-2}\,\mathrm d\alpha=\pi/((2p-1)(2p+1)(2p+3))$
+and $\int_{-\infty}^{\infty}(1-j_0)^2\alpha^{-2}\,\mathrm d\alpha=\pi/3$, integrating~\eqref{eq:order_bessel} gives
+\begin{equation}
+  \E\{(\varepsilon^\varphi_\ell)^2\}=\frac{\sph^2\nc}{12},\qquad
+  \E\{z_{\ell,p}^2\}=\frac{\sph^2\nc}{2(2p-1)(2p+3)} .
+  \label{eq:order_power}
+\end{equation}
+Relative to the LO-PC mean $\sph^2\nc/4$ these are $1/3$ (order~0), $2/5$ (timing) and $2/((2p-1)(2p+3))$, i.e.\
+$9.5$, $4.4$, $2.6$, $1.7\,\%$ for $p=2,\dots,5$. Summing~\eqref{eq:order_power} over $p>P$ telescopes to the known
+mean $\sph^2\nc(P+1)/(2(2P+1)(2P+3))$ of the order-$P$ residual.
+\end{itemize}
+
+\paragraph{Remark: monomial coefficients.} The coefficient of $k^p$ in a least-squares fit of order $P$ mixes all
+$z_{\ell,q}$ with $q\le P$ and $q\equiv p\pmod 2$; only the top coefficient ($p=P$) is proportional to $z_{\ell,P}$.
+The slope of a linear fit is therefore exactly the timing jitter, whereas the linear coefficient of a $P=10$ fit
+also contains $z_{\ell,3},z_{\ell,5},\dots$ and has a broader spectrum. The orthogonal coefficients are the natural
+order-$p$ distortions because their powers add up to $\pw$, Eq.~\eqref{eq:decomp}.
+
+\begin{table}[t]
+\centering
+\caption{Shape of the theoretical PSDs (exact discrete, $\nc=7309$). Frequencies in units of $1/\tcd$; the
+exponents $a$ of $S\propto\nu^a$ at $\nu\tcd\approx0.06$ and over $\nu\tcd\in[20,90]$.}
+\label{tab:shapes}
+\begin{tabular}{lcccrr}
+\toprule
+Process & Type & Peak & Half-power band & $a$ low & $a$ high\\
+\midrule
+Order 0, phase offset $\varepsilon^\varphi_\ell$ & band-pass & $1.000$ & $0.48$--$1.66$ & $2$ & $-2$\\
+Order 1, timing jitter $z_{\ell,1}$ & low-pass & $0$ & $0$--$0.579$ & $0$ & $-4$\\
+Order 2, $z_{\ell,2}$ & band-pass & $0.796$ & $0.39$--$1.24$ & $2$ & $-4$\\
+Order 3, $z_{\ell,3}$ & band-pass & $1.230$ & $0.78$--$1.68$ & $4$ & $-4$\\
+Order 4, $z_{\ell,4}$ & band-pass & $1.622$ & $1.15$--$2.07$ & $6$ & $-4$\\
+Order 5, $z_{\ell,5}$ & band-pass & $1.995$ & $1.49$--$2.46$ & $8$ & $-4$\\
+\midrule
+Power, LO-PC & low-pass & $0$ & $0$--$0.624$ & $0$ & $-2$\\
+Power, CPR ($P=0$) & low-pass & $0$ & $0$--$0.662$ & $0$ & $-4$\\
+Power, TR ($P=1$) & low-pass & $0$ & $0$--$0.552$ & $0$ & $-4$\\
+Power, AF ($P=10$) & low-pass & $0$ & $0$--$0.594$ & $0$ & $-4$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Instantaneous EEPN power}
+\label{sec:power}
+\subsection{Exact discrete PSD}
+With the covariance $C(\Delta\ell)$ of the paper (Sec.~VI and the covariance appendix), which vanishes for
+$|\Delta\ell|\ge N$,
+\begin{equation}
+  S_{\sigma^2}(\nu)=\Ts\Bigl[C(0)+2\sum_{d=1}^{N-1}C(d)\cos(2\pi\nu\Ts d)\Bigr],
+  \qquad S_{\sigma^2}(0)=\Ts\sum_{\Delta\ell}C(\Delta\ell)=\Ts\gamma_0 ,
+  \label{eq:power_exact}
+\end{equation}
+where $\gamma_0=\sum_{|\Delta\ell|<N}C(\Delta\ell)$ is the constant of the paper's long-block variance,
+$\operatorname{Var}\{\bar\sigma^2_{\mathrm{EEPN},\ell}(B)\}=\gamma_0/B-\gamma_1/B^2$ for $B\ge N$. The DC values are
+$S_{\sigma^2}(0)=\sph^4\nc^3\Ts\cdot\{\frac1{40},\,\frac1{63},\,\frac5{4158},\,7.764\cdot10^{-6}\}$ for LO-PC, CPR,
+TR and AF ($P=10$), cf.\ the long-block table of \texttt{akf\_derivations.tex}.
+
+\subsection{Structure: a sum of squared Gaussian processes}
+By~\eqref{eq:decomp} the power is a sum of squares of jointly Gaussian stationary processes. Isserlis' theorem gives
+$C(d)=2\sum_{p,q}(\E\{z_{\ell,p}z_{\ell+d,q}\})^2$ (sums over the uncompensated orders, including
+$\varepsilon^\varphi_\ell$ for LO-PC), so the PSD is a sum of self- and cross-convolutions of the order spectra:
+\begin{equation}
+  S_{\sigma^2}(\nu)=2\int_{-\Rs/2}^{\Rs/2}S_\varphi(\nu')\,S_\varphi(\nu-\nu')\,
+  \bigl|\Theta(\nu',\nu-\nu')\bigr|^2\,\mathrm d\nu',\qquad
+  \Theta(\nu',\nu''):=\frac1{\nc}\sum_{p}\Psi_p(\nu')\Psi_p(\nu'') ,
+  \label{eq:power_spectral}
+\end{equation}
+where the sum runs over the uncompensated orders ($p>P$, or all $p\ge0$ for LO-PC with $\Psi_0/\sqrt{\nc}$ replaced
+by $\Psi_0/\sqrt{\nc}-1$). Completeness of the $\psi_p$ gives exactly
+\begin{equation}
+  \frac1{\nc}\sum_{p=0}^{N}\Psi_p(\nu')\Psi_p(\nu'')=\frac{\sin(\pi(\nu'+\nu'')\nc\Ts)}{\nc\sin(\pi(\nu'+\nu'')\Ts)},
+\end{equation}
+so only the finitely many compensated orders have to be subtracted. In the continuum,
+$\Psi_p(\nu')\Psi_p(\nu'')/\nc\to(2p+1)(-1)^pj_p(\alpha')j_p(\alpha'')$, and the Gegenbauer addition theorem
+$\sum_{p\ge0}(2p+1)(-1)^pj_p(\alpha')j_p(\alpha'')=j_0(\alpha'+\alpha'')$ sums the infinitely many orders:
+\begin{equation}
+\begin{aligned}
+  \Theta_{\mathrm{AF}}^{(P)}(\alpha',\alpha'')&=j_0(\alpha'+\alpha'')-\sum_{p=0}^{P}(2p+1)(-1)^pj_p(\alpha')j_p(\alpha''),\\
+  \Theta_{\mathrm{LO}}(\alpha',\alpha'')&=1+j_0(\alpha'+\alpha'')-j_0(\alpha')-j_0(\alpha'') .
+\end{aligned}
+\end{equation}
+With $\alpha'+\alpha''=\alpha$ and $S_\varphi\approx\sph^2\nc^2\Ts/(4\alpha^2)$, Eq.~\eqref{eq:power_spectral} becomes
+\begin{equation}
+  S_{\sigma^2}(\nu)\approx\frac{\sph^4\nc^3\Ts}{8\pi}\int_{-\infty}^{\infty}
+  \frac{|\Theta(\beta,\alpha-\beta)|^2}{\beta^2(\alpha-\beta)^2}\,\mathrm d\beta .
+\end{equation}
+For CPR at $\nu=0$, $\int(1-j_0^2(\beta))^2\beta^{-4}\,\mathrm d\beta=8\pi/63$ reproduces
+$S_{\sigma^2}(0)=\sph^4\nc^3\Ts/63$.
+
+This form explains the shape. Squaring a band-pass process centred at $\alpha_c$ gives a difference-frequency part
+around $\alpha=0$, whose width is the bandwidth of the process, and a sum-frequency part around $2\alpha_c$. Hence
+the power PSD is low-pass with a main lobe as wide as that of the timing jitter, and it shows a secondary maximum near
+twice the peak frequency of the lowest uncompensated band-pass order: $\nu\tcd=2.22$ for LO-PC (phase offset,
+$2\times1.00$), $1.51$ for TR ($z_{\ell,2}$, $2\times0.80$) and $7.83$ for AF $P=10$ ($z_{\ell,11}$, $2\times4.10$).
+CPR is dominated by the low-pass $z_{\ell,1}$ and has none.
+
+\subsection{Continuum closed forms}
+In the continuum, $C(d)\approx2\sph^4\nc^2J(d/\nc)$ with the polynomial covariance shape $J(s)$ of
+\texttt{akf\_derivations.tex} (called $I(\delta)$ there; its $N'$ is our $\nc$), $J(s)=0$ for $s\ge1$. Then, with
+$\omega:=2\alpha$,
+\begin{equation}
+  S_{\sigma^2}(\nu)\approx4\sph^4\nc^3\Ts\int_0^1J(s)\cos(\omega s)\,\mathrm ds .
+\end{equation}
+Repeated integration by parts,
+$\int_a^bJ\,\mathrm e^{\mathrm j\omega s}\,\mathrm ds=\sum_{n\ge0}(-1)^n[J^{(n)}\mathrm e^{\mathrm j\omega s}]_a^b/(\mathrm j\omega)^{n+1}$,
+terminates for polynomials. It needs the derivatives at $s=0$ and $s=1$, where $J$ has a zero of order four, and at the
+LO-PC break $s=\frac12$, where only $J''$ jumps (by $\frac12$).
+
+\paragraph{LO-PC.} $J_{\mathrm{LO}}(s)=[(1-2s)^4+1-8s^4]/96$ for $s\le\frac12$ and $(1-s)^4/12$ for $s\ge\frac12$:
+\begin{equation}
+  \boxed{\;S_{\sigma^2,\mathrm{LO}}(\nu)\approx4\sph^4\nc^3\Ts\Bigl[\frac1{12\,\omega^2}-\frac2{\omega^4}
+  +\frac{\sin(\omega/2)}{2\,\omega^3}+\frac{2\sin\omega}{\omega^5}\Bigr].\;}
+  \label{eq:power_lo}
+\end{equation}
+\paragraph{CPR.} $J_0(s)=(1-s)^4\bigl[\frac1{12}-\frac{1-s}{10}+\frac{(1-s)^2}{36}\bigr]$:
+\begin{equation}
+  \boxed{\;S_{\sigma^2,\mathrm{CPR}}(\nu)\approx4\sph^4\nc^3\Ts\Bigl[\frac2{3\,\omega^4}+\frac8{\omega^6}
+  +\frac{2\sin\omega}{\omega^5}+\frac{12\cos\omega}{\omega^6}-\frac{20\sin\omega}{\omega^7}\Bigr].\;}
+  \label{eq:power_cpr}
+\end{equation}
+For $\omega\to0$ the brackets tend to $\frac1{160}$ and $\frac1{252}$, i.e.\ to $S_{\sigma^2}(0)=\sph^4\nc^3\Ts/40$ and
+$/63$. Numerically, both forms cancel for $\omega\lesssim0.05$. Against the exact~\eqref{eq:power_exact},
+\eqref{eq:power_cpr} deviates by at most $1.1\cdot10^{-4}$ for $0.02<\nu\tcd<30$, and \eqref{eq:power_lo} by $3\cdot10^{-6}$
+if $\omega^2$ in the leading term is replaced by $(2\nc\sin(\pi\nu\Ts))^2$ (the cusp below makes this term dominate up
+to $\Rs/2$).
+
+\paragraph{Tails.} The leading terms show the two tail laws. For LO-PC, $S_{\sigma^2}\approx\sph^4\nc^3\Ts/(3\omega^2)$:
+$J'(0)=-\frac1{12}\ne0$, i.e.\ the covariance has a cusp at $d=0$, because the reference $\varphi_\ell$ is a point value
+of the Wiener process (the same mechanism makes the phase offset follow $S_\varphi$). For CPR,
+$S_{\sigma^2}\approx8\sph^4\nc^3\Ts/(3\omega^4)$: $J'(0)=0$, the first odd derivative is $J'''(0)=\frac23$. Every
+polynomial compensation ($P\ge0$) has $J'(0)=0$ and hence a $\nu^{-4}$ tail (Table~\ref{tab:shapes}).
+
+\section{Measured squared error \texorpdfstring{$|y_\ell-x_\ell|^2$}{|y-x|\^{}2}}
+\label{sec:observed}
+Let $\varepsilon_\ell=y_\ell-x_\ell$ and $v_\ell=|\varepsilon_\ell|^2$. Conditional on the LO phase path the
+genie-aided chain is linear in the i.i.d.\ symbols, $\varepsilon_\ell=\sum_jG_{\ell,j}x_j$, with
+$\E\{v_\ell\,|\,\varphi\}=\sum_j|G_{\ell,j}|^2=\pw$ up to $O\bigl((\pw)^2\bigr)$. The fluctuation
+$q_\ell:=v_\ell-\E\{v_\ell\,|\,\varphi\}$ is conditionally zero-mean, hence uncorrelated with $\pw$, and
+\begin{equation}
+  S_v(\nu)=S_{\sigma^2}(\nu)+S_q(\nu)\qquad(\text{plus the DC line } (\E\{v_\ell\})^2\delta(\nu)).
+\end{equation}
+For i.i.d.\ proper symbols, $\Cov(q_\ell,q_{\ell+d})=\E\{|\sum_jG_{\ell+d,j}G^*_{\ell,j}|^2\}
++\kappa_x\E\{\sum_j|G_{\ell,j}|^2|G_{\ell+d,j}|^2\}$ ($\kappa_x=-0.68$ for 16QAM), as also noted in
+\texttt{error\_psd\_derivations.tex}. The error is correlated over a few symbols only, since its spectrum covers the
+whole band. Over that range the error filter is frozen, $G_{\ell+d,j}\approx G_{\ell,j-d}$, with the local spectrum
+$|\hat G_\ell(f)|^2\approx(\varepsilon^{(P)}_{\ell,k})^2$ at $k=f\nc/\Rs$; for LO-PC the residual is
+$\varphi_{\ell+k}-\varphi_\ell$. Parseval over $d$ and $\E\{\varepsilon^4\}=3(\E\{\varepsilon^2\})^2$ give
+\begin{equation}
+  \boxed{\;S_q(0)\approx\Ts\Bigl[\frac3{\nc}\sum_{k=-M}^{M}\bigl(\E\{(\varepsilon^{(P)}_{\ell,k})^2\}\bigr)^2
+  +\kappa_x\,\E\{(\pw)^2\}\Bigr],\;}
+  \label{eq:floor}
+\end{equation}
+with $\E\{(\pw)^2\}=(\E\{\pw\})^2+C(0)$. $S_q$ varies on the scale of $\Rs$ and is flat across the EEPN band. The
+i.i.d.\ TGN model, $\varepsilon_\ell=\sqrt{\pw}\,n$ with white Gaussian $n$, gives $S_q=\Ts\E\{(\pw)^2\}$ instead. It
+misses the colouring of the error across the band (first term) and the QAM kurtosis. Eq.~\eqref{eq:floor} is
+$1.72$, $1.32$, $1.66$ and $2.23$ times the TGN value for LO-PC, CPR, TR and AF ($P=10$).
+
+Since $S_{\sigma^2}(0)\propto\nc^3$ and $S_q\propto\nc^2$, the floor lies $30.1$, $32.4$, $29.3$ and $22.6$~dB below
+$S_{\sigma^2}(0)$ for the four schemes at $\nc=7309$. The PSD of the measured error power therefore has the shape of the
+model-power PSD up to $\approx5$--$10/\tcd$, where it meets the floor.
+
+\section{Complex error across the signal band}
+\label{sec:complex}
+With the same frozen local spectrum, $\E\{\varepsilon_\ell\varepsilon^*_{\ell+d}\}=\Ts\int\E\{|\hat G(f)|^2\}
+\exp(\mathrm j2\pi f\Ts d)\,\mathrm df$, and the PSD of the complex error at $\nu=f$ is
+\begin{equation}
+  \boxed{\;S_\varepsilon(f)\approx\Ts\,\E\{(\varepsilon^{(P)}_{\ell,k})^2\}\big|_{k=f\nc/\Rs},\qquad|f|<\Rs/2,\;}
+  \label{eq:complex}
+\end{equation}
+i.e.\ the variance profile of the residual phase across the band. For Gaussian residuals,
+$\E\{|\exp(\mathrm j\varepsilon)-1|^2\}=2(1-\exp(-\E\{\varepsilon^2\}/2))$ refines it, by $<0.5\,\%$ here. In the continuum,
+$\E\{(\varepsilon^{(P)}_{\ell,k})^2\}\approx\sph^2\nc\,\beta_P(u)$, $u=f/\Rs$, with
+\begin{equation}
+  \beta_{\mathrm{LO}}(u)=|u|,\qquad \beta_0(u)=u^2+\tfrac1{12},\qquad \beta_1(u)=4u^4-\tfrac45u^2+\tfrac1{12}.
+\end{equation}
+These are the variances of the residual of a Brownian motion
+after removing its value at the centre, its mean, or its least-squares line on $u\in[-\frac12,\frac12]$; their means are
+$\frac14,\frac16,\frac1{15}$. For TR, with $t=u+\frac12$, the orthonormal basis $1,\sqrt3(2t-1)$ of $L^2[0,1]$ and
+the Brownian covariance $Q(t,t')=\min(t,t')$, one needs $(Qq_1)(t)=\sqrt3(t^2/2-t^3/3)$, $\langle q_0,Qq_1\rangle=\sqrt3/12$ and
+$\langle q_1,Qq_1\rangle=\frac1{10}$; collecting terms gives $\beta_1$. The i.i.d.\ TGN model predicts a white complex
+error. Instead, after LO-PC the error vanishes at the band centre and grows linearly towards the edges. CPR leaves
+$\frac1{12}$ at the centre and $\frac13$ at the edges. TR is W-shaped, with minima at $u=\pm1/\sqrt{10}$ ($\pm41$~GHz at
+130~GBd). AF ($P=10$) is nearly flat ($0.003$--$0.022$ in units of $\sph^2\nc$).
+
+\section{Numerical validation}
+\label{sec:validation}
+\texttt{compare\_error\_PSD.m} (Terrestrial, $\nc=7309$; one LO phase path of $8\cdot10^6$ symbols and one 16QAM
+full-chain run of $2\cdot10^6$ symbols, genie-aided \texttt{phase\_based} compensation, about two minutes) gives the
+following.
+\begin{itemize}
+\item \textbf{Theory against itself:} order~1 against Balducci Eq.~(13), $1.3\cdot10^{-7}$; order~0 against
+\texttt{compare\_phase\_offset\_PSD.m}, $1.7\cdot10^{-11}$; Eq.~\eqref{eq:order_power} against the exact variances,
+$2\cdot10^{-6}$; Parseval of~\eqref{eq:power_exact}, $7\cdot10^{-11}$; the order decomposition~\eqref{eq:decomp}
+against \texttt{calculate\_EEPN\_distortion\_power\_full\_compensation} ($P=10$), $1.4\cdot10^{-9}$; the continuum
+profiles $\beta_P$ against the exact discrete variance profiles, $5\cdot10^{-9}$.
+\item \textbf{Order-$p$ PSDs} (Welch, Hann window of $32\nc$, compared with the theory seen through the window): band
+ratios $0.88$--$1.12$ for orders $0,\dots,5$ over $0.05<\nu\tcd<20$; variances $0.96$--$1.03$ of
+Eq.~\eqref{eq:order_power} for orders up to~10.
+\item \textbf{Power PSDs} on the long path: band ratios $0.87$--$1.13$. These are dominated by path-to-path fluctuations
+of the bursty power (about $1100$ independent windows).
+\item \textbf{Measured $|y_\ell-x_\ell|^2$} against the model power of the same LO phase path plus the
+floor~\eqref{eq:floor}: $0.96$--$1.04$ in every band below $2/\tcd$ and $0.94$--$1.04$ below $5/\tcd$, for all four
+schemes; above, the uncertainty of the floor dominates. The floor itself agrees with
+\eqref{eq:floor} to $0.82$--$1.06$ for a single path. With the realized moments of the path (three LO-PC and CPR paths)
+the agreement is $0.87$--$0.98$: the formula runs about $5$--$10\,\%$ high. Part of that is the $\approx1\,\%$ lower power of
+the chain and the slow decrease of $S_q$ with $\nu$. The TGN value is $1.1$--$2.4$ times too low.
+\item \textbf{Complex error spectrum:} mean ratio to~\eqref{eq:complex} of $0.97$--$1.03$ over $0.02<|f|/\Rs<0.45$.
+At the LO-PC band centre the simulation stays at $\approx5\cdot10^{-3}$ of the band-edge level instead of zero. That residue is
+the known approximation error of the all-pass EEPN model, not part of~\eqref{eq:complex}.
+\end{itemize}
+
+\paragraph{Side note on \texttt{compare\_timing\_jitter\_PSD.m}.} Balducci's Eq.~(14),
+$f_{3\mathrm{dB}}\approx0.6/(2\pi\beta_2lf_{\mathrm{sym}})$, uses his half memory $\pi\beta_2lf_{\mathrm{sym}}$, so it
+equals $0.6/\tcd$; the exact value is $0.578/\tcd$ ($10.3$~MHz here). The script evaluates
+\texttt{0.6*symbol\_rate/(2*pi*half)}, which is $\pi$ times smaller. It only sets the plot zoom.
+
+\section*{Symbols}
+Used from the pending section of \texttt{notation.tex}: $\nu$, $S_x$, $\varepsilon_\ell$, $v_\ell$,
+$\varepsilon^\varphi_\ell$, $\psi_p$, $z_{\ell,p}$, $b_{p,j}$, $\sigma^{2,(P)}_{\mathrm{EEPN},\ell}$,
+$\varepsilon^{(P)}_{\ell,k}$. Local to this note: $\alpha$, $\omega=2\alpha$, $\Psi_p$, $\Theta$, $\Leg_p$, $s$, $J$,
+$u$, $\beta_P$, $\kappa_x$, $q_\ell$, $G_{\ell,j}$, $\hat G_\ell$, and $Q$, $q_0$, $q_1$ in the TR profile. Should
+Eqs.~\eqref{eq:order_bessel}, \eqref{eq:power_lo}, \eqref{eq:power_cpr} or~\eqref{eq:complex} go into the paper,
+$\alpha$ (or $\pi\nu\tcd$ written out) and $\beta_P$ would need entries in \texttt{notation.tex}.
+
+\begin{thebibliography}{9}
+\bibitem{balducci} G.~Balducci, C.~Costantini, L.~G.~Razzetti, V.~Aref, F.~Buchali, and G.~Gavioli, ``Modeling the
+impact of equalization-enhanced phase noise on DSP in optical coherent receivers,'' \emph{J.\ Lightw.\ Technol.},
+vol.~43, no.~23, pp.~10497--10503, Dec.~2025 (\texttt{KnowledgeDataBase/Paper/Balduci\_jlt.pdf}).
+\end{thebibliography}
+\end{document}

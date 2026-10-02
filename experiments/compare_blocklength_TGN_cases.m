@@ -36,15 +36,14 @@
 %   count (samples*L/max(L,CD_memory)), i.e. only statistically supported CCDF.
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
+
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
 %% Parameters (same system as compare_blocklength_TGN.m)
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
 cfg.oversampling_factor = 2;                % Oversampling factor
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 cfg.compensation_order = 1;                 % Timing recovery = order-1 adaptive filtering
 
 cases = {'LO', 'CPR', 'TR'};                       % subset of {'LO', 'CPR', 'TR'}

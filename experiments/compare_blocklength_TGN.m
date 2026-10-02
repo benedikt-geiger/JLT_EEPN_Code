@@ -62,22 +62,19 @@
 %   how it shifts with L.
 
 clear;
-addpath('..');
+addpath('..'); addpath('../configs');
+
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
 %% Parameters (system model; see Tex_Code/tex_files/02_system_model.tex,
 %  same values as compare_CPR_modes.m / compare_CPR_modes_deep_tail.m).
 %  Only what Rx_phi generation and calculate_EEPN_distortion_power_CPR.m
 %  need -- no modulation format or RRC/CPR-mode parameters, since no
 %  symbols are ever generated here.
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
 
 cfg.oversampling_factor = 2;                % Oversampling factor
-
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 %% Blocklengths swept, as multiples of cfg.CD_memory
 L_multipliers = [0.25 0.5 1 2 4 8 16 32];   % Spans L<CD_memory and L>CD_memory

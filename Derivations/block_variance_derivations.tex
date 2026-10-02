@@ -1,0 +1,808 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[ngerman]{babel}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\newcommand{\Ncd}{N_{\mathrm{CD}}}
+\newcommand{\sph}{\sigma_{\mathrm{ph}}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\bA}{\mathbf{A}}
+\newcommand{\bB}{\mathbf{B}}
+\newcommand{\bS}{\mathbf{S}}
+\newcommand{\bJ}{\mathbf{J}}
+\newcommand{\bx}{\mathbf{x}}
+\newcommand{\sbar}{\bar\sigma^2}
+\newcommand{\note}[1]{\textcolor{blue!60!black}{\small\itshape #1}}
+% Zeilenumbruch nach Unterstrichen in langen Datei- und Funktionsnamen erlauben
+\DeclareRobustCommand{\_}{\textunderscore\allowbreak}
+\setlength{\emergencystretch}{3em}
+
+\theoremstyle{plain}
+\newtheorem{satz}{Satz}
+\newtheorem{lemma}{Lemma}
+\newtheorem{korollar}{Korollar}
+\theoremstyle{remark}
+\newtheorem*{bemerkung}{Bemerkung}
+\newtheorem*{beispiel}{Beispiel}
+
+\title{Varianz der blockgemittelten EEPN-Störleistung:\\
+Zusammenhang mit der Varianz und der AKF der momentanen Störleistung}
+\author{Begleitdokument zu \texttt{Code/Derivations/akf\_derivations.tex} und\\
+\texttt{Code/experiments/compare\_blocklength\_TGN\_cases.m}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Die Blocklängen-Skripte mitteln die momentane EEPN-Störleistung $\sigma^2_\ell$ über $L$ aufeinanderfolgende
+Symbole. Dieses Dokument leitet her, wie die Varianz dieses Blockmittels $\sbar_\ell$ aus der Varianz und der
+Autokorrelationsfunktion (AKF) der momentanen Störleistung folgt. Der Mittelwert hängt nicht von~$L$ ab. Die
+Varianz ist exakt $\Var(\sbar)=\Var(\sigma^2)\cdot V_L$. Der Faktor $V_L$ ist der dreiecksgewichtete Mittelwert der
+normierten AKF über den Block, also die mittlere Korrelation zweier zufällig im Block gewählter Symbole. Dieselbe
+Größe ergibt sich aus der Blockmatrix $\bB$ über $2\sph^4\tr(\bB^2)$. Weil die AKF jenseits eines CD-Fensters exakt
+verschwindet, hat die Varianz für $L\ge\Ncd$ exakt die Form $\alpha/L-\beta/L^2$. Im Kontinuumsgrenzwert hängt
+$V_L$ nur von der normierten Blocklänge $\eta=L/(\Ncd+1)$ ab. Für LO-Phasenkompensation, CPR und Kompensation der
+Ordnung $m=1,2,3$ werden geschlossene Formeln $V(\eta)$ angegeben, für $m=10$ die Kenngrößen. Alle Ergebnisse
+wurden exakt rational bzw.\ numerisch geprüft, auch gegen den langen Simulationslauf von
+\texttt{compare\_blocklength\_TGN\_cases.m} (Abschnitt~\ref{sec:validation}).
+\end{abstract}
+
+\setcounter{tocdepth}{1}
+\tableofcontents
+\clearpage
+
+%==========================================================================================
+\section{Überblick}
+\label{sec:overview}
+
+\texttt{compare\_blocklength\_TGN.m} und \texttt{compare\_blocklength\_TGN\_cases.m}~\cite{scripts} vergleichen die
+Verteilung des Blockmittels der EEPN-Störleistung mit der Theorie. Wie breit diese Verteilung ist, bestimmt in erster Linie
+ihre Varianz. Die AKF der momentanen Störleistung ist aus~\cite{akf} bekannt; dessen Abschnitt~8 gibt bereits die
+Summenformel und die Blockvarianz für $L\ge N$ an. Dieses Dokument leitet den Zusammenhang vollständig her,
+ergänzt die Äste für $L<N$ für alle Verfahren und deutet das Ergebnis. Die Kernaussagen:
+\begin{enumerate}
+  \item \textbf{Mittelwert:} $\E\{\sbar_\ell\}=\mu$ für jedes $L$ (Abschnitt~\ref{sec:mean}).
+  \item \textbf{Varianz, exakt diskret} (Satz~\ref{thm:exact}):
+        \begin{equation*}
+          \boxed{\;\Var\bigl(\sbar_\ell\bigr)=\frac1{L^2}\sum_{\Delta=-(L-1)}^{L-1}(L-|\Delta|)\,C(\Delta)
+          =C(0)\,V_L,\qquad V_L=\frac1{L^2}\sum_{|\Delta|<L}(L-|\Delta|)\,\rho(\Delta).\;}
+        \end{equation*}
+        Man braucht dafür nur die AKF, keine weiteren Eigenschaften der Verteilung.
+  \item \textbf{Blockmatrix:} Dieselbe Varianz ist $2\sph^4\tr(\bB^2)$ (Lemma~\ref{lem:B}). AKF-Weg und
+        Eigenwert-Weg sind für die Varianz identisch.
+  \item \textbf{Lange Blöcke:} Für $L\ge N$ ist exakt $\Var(\sbar_\ell)=\alpha/L-\beta/L^2$ (Satz~\ref{thm:long}).
+  \item \textbf{Kontinuum:} $V_L\approx V(\eta)=\frac2{\eta^2}\int_0^\eta(\eta-\delta)\,\rho(\delta)\,\mathrm d\delta$
+        mit $\eta=L/N'$ (Satz~\ref{thm:cont}); geschlossene Formeln in Abschnitt~\ref{sec:explicit}.
+\end{enumerate}
+Tabelle~\ref{tab:overview} fasst die Kenngrößen zusammen, Abb.~\ref{fig:overview} zeigt $\rho(\delta)$ und
+$V(\eta)$.
+
+\begin{table}[t]
+\centering
+\caption{Kenngrößen der Blockvarianz im Kontinuumsgrenzwert. $c_0=C(0)/(\sph^4N'^2)$ aus~\cite{akf};
+$V(\eta)=a/\eta-b/\eta^2$ für $\eta\ge1$; $\eta_{1/2}$ und $\eta_{1/4}$: normierte Blocklänge, bei der die
+Varianz auf die Hälfte bzw.\ ein Viertel gefallen ist (Standardabweichung halbiert).}
+\label{tab:overview}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccccc}
+\toprule
+Verfahren & $c_0$ & $a$ & $b$ & $V$ für kleines $\eta$ & $V(1)=a-b$ & $\eta_{1/2}$ & $\eta_{1/4}$\\
+\midrule
+LO-PC       & $1/24$          & $3/5$          & $17/120$     & $1-\tfrac43\eta$            & $0{,}4583$ & $0{,}877$ & $2{,}135$\\
+CPR ($m=0$) & $1/45$          & $5/7$          & $9/56$       & $1-\tfrac54\eta^2$          & $0{,}5536$ & $1{,}149$ & $2{,}611$\\
+$m=1$       & $11/6300$       & $250/363$      & $2/11$       & $1-\tfrac{35}{11}\eta^2$    & $0{,}5069$ & $1{,}021$ & $2{,}459$\\
+$m=2$       & $11/22050$      & $1120/1573$    & $269/1452$   & $1-\tfrac{105}{22}\eta^2$   & $0{,}5268$ & $1{,}081$ & $2{,}558$\\
+$m=3$       & $37/174636$     & $43008/59755$  & $89/481$     & $1-\tfrac{231}{37}\eta^2$   & $0{,}5347$ & $1{,}104$ & $2{,}594$\\
+$m=10$      & $127/11664450$  & $0{,}71305$    & $271/1524$   & $1-\tfrac{4025}{254}\eta^2$ & $0{,}5352$ & $1{,}104$ & $2{,}576$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[name=rho, width=0.5\textwidth, height=6cm, xmin=0, xmax=1.2, ymin=0, ymax=1.03,
+  xlabel={$\delta=\Delta/N'$}, ylabel={$\rho(\delta)$}, grid=major, samples=121,
+  title={(a) normierte AKF der momentanen Leistung}, title style={font=\small},
+  legend style={font=\footnotesize}, legend cell align=left, legend pos=north east]
+  \addplot[black, thick, domain=0:0.5] {1 - 4*x + 12*x^2 - 16*x^3 + 4*x^4};
+  \addlegendentry{LO-PC}
+  \addplot[blue!70!black, thick, dashed, domain=0:1] {(1-x)^4*(1 + 4*x + 2.5*x^2)};
+  \addlegendentry{CPR}
+  \addplot[red!70!black, thick, dotted, domain=0:1]
+    {(1-x)^4*(1 + 4*x - 100/11*x^2 - 60/11*x^3 + 525/11*x^4 + 504/11*x^5 + 126/11*x^6)};
+  \addlegendentry{$m=1$}
+  \addplot[black, thick, domain=0.5:1, forget plot] {4*(1-x)^4};
+  \addplot[black, thick, domain=1:1.2, forget plot] {0};
+\end{axis}
+\begin{axis}[at={(rho.east)}, anchor=west, xshift=1.2cm, width=0.5\textwidth, height=6cm,
+  xmode=log, ymode=log, xmin=0.05, xmax=20, ymin=0.03, ymax=1.15,
+  xlabel={$\eta=L/N'$}, ylabel={$V(\eta)$}, grid=major, samples=81,
+  title={(b) Varianzfaktor des Blockmittels}, title style={font=\small},
+  legend style={font=\footnotesize}, legend cell align=left, legend pos=south west]
+  \addplot[black, thick, domain=0.05:0.5] {1 - 4/3*x + 2*x^2 - 8/5*x^3 + 4/15*x^4};
+  \addlegendentry{LO-PC}
+  \addplot[blue!70!black, thick, dashed, domain=0.05:1] {1 - 5/4*x^2 + x^3 - 2/7*x^5 + 5/56*x^6};
+  \addlegendentry{CPR}
+  \addplot[red!70!black, thick, dotted, domain=0.05:1]
+    {1 - 35/11*x^2 + 56/11*x^3 - 72/11*x^5 + 50/11*x^6 + 10/11*x^7 - 49/33*x^8 + 21/121*x^10};
+  \addlegendentry{$m=1$}
+  \addplot[gray, thin, domain=0.4:20] {5/(7*x)};
+  \addlegendentry{$a/\eta$ (CPR)}
+  \addplot[black, thick, domain=0.5:1, forget plot]
+    {4 - 16/3*x + 4*x^2 - 8/5*x^3 + 4/15*x^4 - 1/x + 1/(8*x^2)};
+  \addplot[black, thick, domain=1:20, forget plot] {3/(5*x) - 17/(120*x^2)};
+  \addplot[blue!70!black, thick, dashed, domain=1:20, forget plot] {5/(7*x) - 9/(56*x^2)};
+  \addplot[red!70!black, thick, dotted, domain=1:20, forget plot] {250/(363*x) - 2/(11*x^2)};
+\end{axis}
+\end{tikzpicture}
+\caption{(a) Normierte AKF $\rho(\delta)=C(\Delta)/C(0)$ der momentanen Störleistung (\cite{akf}, Kontinuum).
+(b) Varianzfaktor $V(\eta)=\Var(\sbar)/\Var(\sigma^2)$ nach~\eqref{eq:V_cont} mit den Formeln aus
+Abschnitt~\ref{sec:explicit}; grau: Asymptote $a/\eta$ für CPR. Beide Größen hängen weder von $\sph^2$ noch
+(bis auf $O(1/N'^2)$) von $\Ncd$ ab.}
+\label{fig:overview}
+\end{figure}
+
+%==========================================================================================
+\section{Voraussetzungen und Notation}
+\label{sec:model}
+
+Die Notation folgt~\cite{akf}. Die momentane Störleistung ist die quadratische Form
+\begin{equation}
+  \sigma^2_\ell=\bx_\ell^{\mathsf T}\bA\,\bx_\ell
+  \label{eq:quadform}
+\end{equation}
+der $N:=\Ncd$ Phaseninkremente $\bx_\ell$ im CD-Fenster um das Symbol $\ell$, mit i.i.d.\
+$\Delta\varphi\sim\mathcal N(0,\sph^2)$, $\sph^2=2\pi\Delta\nu/f_{\mathrm{sym}}$, und $N'=N+1$ Stützstellen
+im Fenster. Aus~\cite{akf} werden verwendet:
+\begin{itemize}
+  \item \textbf{Stationarität.} $\sigma^2_\ell$ hängt nur von den Inkrementen im Fenster ab. Daher ist
+        $\sigma^2_\ell$ stationär in $\ell$, obwohl die Phase $\varphi_\ell$ es nicht ist. In den Skripten sorgt
+        das Verwerfen der Ränder ($2\Ncd$ Symbole) dafür, dass alle verwendeten Fenster vollständig sind.
+  \item \textbf{Mittelwert und AKF.} $\mu=\E\{\sigma^2_\ell\}=\sph^2\tr\bA$ und
+        $C(\Delta)=\Cov(\sigma^2_\ell,\sigma^2_{\ell+\Delta})=2\sph^4S(\Delta)$ mit der Überlappsumme
+        $S(\Delta)=\sum_{i,j\le N-|\Delta|}[\bA]_{ij}[\bA]_{i+|\Delta|,j+|\Delta|}$ (\cite{akf}, Satz~1).
+        Die Varianz ist $C(0)=2\sph^4\tr(\bA^2)$, die normierte AKF $\rho(\Delta)=C(\Delta)/C(0)$.
+  \item \textbf{Endlicher Träger.} $C(\Delta)=0$ für $|\Delta|\ge N$: Fenster ohne gemeinsame Inkremente sind
+        unabhängig.
+  \item \textbf{Vorzeichen.} $0\le\rho(\Delta)\le1$. Die untere Schranke ist \cite{akf}, Korollar~1(c), die
+        obere folgt aus der Cauchy-Schwarz-Ungleichung.
+\end{itemize}
+
+\paragraph{Blockmittel.} Das Blockmittel über $L$ aufeinanderfolgende Symbole ist
+\begin{equation}
+  \sbar_\ell:=\frac1L\sum_{p=0}^{L-1}\sigma^2_{\ell+p}.
+  \label{eq:block}
+\end{equation}
+Die Skripte \texttt{compare\_blocklength\_TGN*.m} bilden disjunkte Blöcke (\texttt{reshape}),
+\texttt{estimate\_moving\_error\_power.m} gleitende. Für jedes feste $\ell$ ist \eqref{eq:block} dieselbe
+Zufallsvariable; Mittelwert, Varianz und Verteilung eines einzelnen Blocks hängen daher nicht davon ab, ob die Blöcke
+gleitend oder disjunkt gebildet werden. Unterschiedlich ist nur die Korrelation \emph{zwischen} verschiedenen
+Blöcken und damit die Zahl unabhängiger Blöcke in einer Simulation.
+
+\paragraph{Normierte Blocklänge.} Im Kontinuumsgrenzwert (Abschnitt~\ref{sec:continuum}) wird die Blocklänge in
+Einheiten des CD-Fensters gemessen:
+\begin{equation}
+  \eta:=\frac{L}{N'}=\frac{L}{\Ncd+1},\qquad \delta:=\frac{\Delta}{N'} .
+\end{equation}
+Das Symbol $\ell$ bleibt dem Symbolindex vorbehalten.
+
+\paragraph{Was vorausgesetzt wird.} Abschnitte~\ref{sec:mean} bis~\ref{sec:long} brauchen nur Stationarität
+und endliche zweite Momente von $\sigma^2_\ell$. Die Gauß-Eigenschaft der Inkremente geht allein über $C(\Delta)$
+ein, also über~\cite{akf}. Dass $\sigma^2_\ell$ selbst nicht gaußverteilt ist, spielt keine Rolle.
+
+%==========================================================================================
+\section{Mittelwert}
+\label{sec:mean}
+
+Aus der Linearität des Erwartungswerts und der Stationarität folgt
+\begin{equation}
+  \E\{\sbar_\ell\}=\frac1L\sum_{p=0}^{L-1}\E\{\sigma^2_{\ell+p}\}=\mu
+  \qquad\text{für jedes }L .
+\end{equation}
+Die Blockmittelung verschiebt den Mittelwert also nicht; sie verringert nur die Streuung um ihn. In
+Matrixschreibweise ist das $\tr\bB=\tr\bA$ (Abschnitt~\ref{sec:B}). Das gilt nur für die Leistung selbst.
+Nichtlineare Funktionen der Blockleistung (z.\,B.\ BER oder Outage-Wahrscheinlichkeit pro Block) hängen nach
+der Jensen-Ungleichung sehr wohl von $L$ ab.
+
+%==========================================================================================
+\section{Exakte Varianz des Blockmittels}
+\label{sec:exact}
+
+\begin{satz}[Varianz des Blockmittels]\label{thm:exact}
+Sei $\sigma^2_\ell$ stationär mit Autokovarianz $C(\Delta)$. Dann gilt für jedes $L\ge1$ exakt
+\begin{equation}
+  \Var\bigl(\sbar_\ell\bigr)=\frac1{L^2}\sum_{\Delta=-(L-1)}^{L-1}(L-|\Delta|)\,C(\Delta)
+  =\frac{C(0)}{L}+\frac2{L^2}\sum_{\Delta=1}^{L-1}(L-\Delta)\,C(\Delta).
+  \label{eq:var_exact}
+\end{equation}
+Normiert auf die momentane Varianz $C(0)=\Var(\sigma^2_\ell)$:
+\begin{equation}
+  \boxed{\;\Var\bigl(\sbar_\ell\bigr)=\Var\bigl(\sigma^2_\ell\bigr)\cdot V_L,\qquad
+  V_L=\frac1{L^2}\sum_{\Delta=-(L-1)}^{L-1}(L-|\Delta|)\,\rho(\Delta).\;}
+  \label{eq:VL}
+\end{equation}
+\end{satz}
+
+\begin{proof}
+\emph{Schritt 1 (Doppelsumme).} Mit $\E\{\sbar_\ell\}=\mu$ ist
+\begin{equation}
+  \Var\bigl(\sbar_\ell\bigr)=\E\Bigl\{\Bigl(\frac1L\sum_{p=0}^{L-1}(\sigma^2_{\ell+p}-\mu)\Bigr)^2\Bigr\}
+  =\frac1{L^2}\sum_{p=0}^{L-1}\sum_{q=0}^{L-1}\Cov\bigl(\sigma^2_{\ell+p},\sigma^2_{\ell+q}\bigr).
+\end{equation}
+
+\emph{Schritt 2 (Stationarität).} Die Kovarianz hängt nur vom Abstand ab:
+$\Cov(\sigma^2_{\ell+p},\sigma^2_{\ell+q})=C(p-q)$. Die Kovarianzmatrix des Blocks,
+$[\mathbf C_L]_{pq}=C(p-q)$, ist also eine symmetrische Toeplitz-Matrix, und gesucht ist die Summe aller ihrer
+Einträge geteilt durch $L^2$.
+
+\emph{Schritt 3 (Abzählen der Diagonalen).} Auf der $\Delta$-ten Nebendiagonale, $p-q=\Delta$, stehen genau
+$L-|\Delta|$ Einträge, alle gleich $C(\Delta)$. Summiert man diagonalweise, folgt~\eqref{eq:var_exact}. Wegen
+$C(-\Delta)=C(\Delta)$ lassen sich die Diagonalen $\pm\Delta$ zusammenfassen.
+\end{proof}
+
+\begin{beispiel}
+Für $L=4$ ist
+\begin{equation*}
+  \mathbf C_4=\begin{pmatrix}
+    C(0)&C(1)&C(2)&C(3)\\ C(1)&C(0)&C(1)&C(2)\\ C(2)&C(1)&C(0)&C(1)\\ C(3)&C(2)&C(1)&C(0)
+  \end{pmatrix},\qquad
+  \Var(\sbar)=\frac{4C(0)+2\cdot3\,C(1)+2\cdot2\,C(2)+2\cdot1\,C(3)}{16}.
+\end{equation*}
+Kleine Abstände kommen häufig vor, der größte Abstand $L-1$ nur zweimal. Daher das Dreiecksgewicht
+$L-|\Delta|$.
+\end{beispiel}
+
+\paragraph{Deutung.} Seien $P$ und $Q$ unabhängig und gleichverteilt auf $\{0,\dots,L-1\}$. Dann ist
+\eqref{eq:VL} genau
+\begin{equation}
+  V_L=\frac1{L^2}\sum_{p,q}\rho(p-q)=\E\bigl\{\rho(P-Q)\bigr\} .
+  \label{eq:VL_expect}
+\end{equation}
+$V_L$ ist also die \emph{mittlere Korrelation zweier zufällig im Block gewählter Symbole}. Sind alle Symbole
+im Block stark korreliert, bleibt die Varianz fast erhalten ($V_L\approx1$). Sind die meisten Paare
+unkorreliert, fällt sie wie $1/L$.
+
+\begin{korollar}\label{cor:bounds}
+\begin{enumerate}
+  \item[(a)] $1/L\le V_L\le1$. Die untere Schranke folgt aus $\rho\ge0$ (nur der Term $\Delta=0$ bleibt),
+             die obere aus $\rho\le1$.
+  \item[(b)] Die \emph{effektive Zahl unabhängiger Stichproben} im Block,
+             \begin{equation}
+               L_{\mathrm{eff}}:=\frac1{V_L}\in[1,L],\qquad \Var(\sbar)=\frac{\Var(\sigma^2)}{L_{\mathrm{eff}}},
+             \end{equation}
+             gibt an, über wie viele \emph{unabhängige} momentane Werte man mitteln müsste, um dieselbe Varianz
+             zu erreichen.
+  \item[(c)] Für $L=1$ ist $V_1=1$; für $L\to\infty$ gilt $V_L\to0$, weil $C$ endlichen Träger hat
+             (Satz~\ref{thm:long}).
+\end{enumerate}
+\end{korollar}
+
+%==========================================================================================
+\section{Verbindung zur Blockmatrix}
+\label{sec:B}
+
+\texttt{06\_statistial\_analysis.tex}, Abschnitt \emph{Block-based}~\cite{paper}, schreibt das Blockmittel als
+eine quadratische Form in einem vergrößerten Inkrementvektor $\bx\in\mathbb R^{N+L-1}$,
+\begin{equation}
+  \sbar_\ell=\bx^{\mathsf T}\bB\,\bx,\qquad \bB=\frac1L\sum_{r=0}^{L-1}\bS_r^{\mathsf T}\bA\,\bS_r ,
+\end{equation}
+wobei $\bS_r\in\{0,1\}^{N\times(N+L-1)}$ das $r$-te Teilfenster der Länge $N$ herausgreift. Daraus folgen
+$\E\{\sbar\}=\sph^2\tr\bB$ und $\Var(\sbar)=2\sph^4\tr(\bB^2)=2\sph^4\sum_q\mu_q^2$ mit den Eigenwerten $\mu_q$
+von $\bB$.
+
+\begin{lemma}[Eigenwert-Weg und AKF-Weg]\label{lem:B}
+Es gilt $\tr\bB=\tr\bA$ und
+\begin{equation}
+  \tr\bigl(\bB^2\bigr)=\frac1{L^2}\sum_{r,r'=0}^{L-1}S\bigl(|r-r'|\bigr) .
+  \label{eq:trB2}
+\end{equation}
+Damit ist $2\sph^4\tr(\bB^2)$ identisch mit~\eqref{eq:var_exact}.
+\end{lemma}
+
+\begin{proof}
+$\bS_r\bS_r^{\mathsf T}=\mathbf I_N$ liefert $\tr(\bS_r^{\mathsf T}\bA\bS_r)=\tr\bA$ und damit
+$\tr\bB=\tr\bA$. Für $\tr(\bB^2)$ ist
+\begin{equation*}
+  \tr\bigl(\bB^2\bigr)=\frac1{L^2}\sum_{r,r'}\tr\bigl(\bS_r^{\mathsf T}\bA\bS_r\bS_{r'}^{\mathsf T}\bA\bS_{r'}\bigr)
+  =\frac1{L^2}\sum_{r,r'}\tr\bigl(\bA\,\bJ\,\bA\,\bJ^{\mathsf T}\bigr),\qquad \bJ:=\bS_r\bS_{r'}^{\mathsf T}.
+\end{equation*}
+$\bJ$ ist eine Verschiebungsmatrix: $[\bJ]_{ij}=1$ genau dann, wenn Position $i$ im Teilfenster $r$ und Position
+$j$ im Teilfenster $r'$ dasselbe Inkrement bezeichnen, also für $j=i+\Delta$ mit $\Delta=r-r'$. Einsetzen ergibt
+$\tr(\bA\bJ\bA\bJ^{\mathsf T})=\sum_{i,k}[\bA]_{ik}[\bA]_{i+\Delta,k+\Delta}$ über alle gültigen Indizes, also
+$S(|\Delta|)$.
+\end{proof}
+
+\begin{bemerkung}
+Für Mittelwert und Varianz sind Eigenwert-Weg und AKF-Weg daher gleichwertig; numerisch stimmen sie auf
+$10^{-16}$ überein (Abschnitt~\ref{sec:validation}). Die Eigenwerte enthalten aber mehr Information: Die höheren
+Kumulanten $\kappa_k=2^{k-1}(k-1)!\,\sph^{2k}\tr(\bB^k)$, $k\ge3$, und damit die Form der Tails, lassen sich nicht
+aus der AKF gewinnen. Dafür bräuchte man Korrelationen höherer Ordnung von $\sigma^2_\ell$
+(Abschnitt~\ref{sec:apps}).
+\end{bemerkung}
+
+%==========================================================================================
+\section{Blöcke ab einem CD-Fenster}
+\label{sec:long}
+
+\begin{satz}[Lange Blöcke]\label{thm:long}
+Für $L\ge N$ gilt exakt, auch für endliches $N$,
+\begin{equation}
+  \boxed{\;\Var\bigl(\sbar_\ell\bigr)=\frac{\alpha}{L}-\frac{\beta}{L^2},\qquad
+  \alpha:=\sum_{|\Delta|<N}C(\Delta),\quad \beta:=\sum_{|\Delta|<N}|\Delta|\,C(\Delta).\;}
+  \label{eq:long}
+\end{equation}
+\end{satz}
+
+\begin{proof}
+Wegen $C(\Delta)=0$ für $|\Delta|\ge N$ läuft die Summe in~\eqref{eq:var_exact} für $L\ge N$ nur über
+$|\Delta|<N$, unabhängig von $L$. Dann ist
+$\sum_{|\Delta|<N}(L-|\Delta|)C(\Delta)=L\alpha-\beta$; Teilen durch $L^2$ ergibt~\eqref{eq:long}.
+\end{proof}
+
+\paragraph{Deutung von $\alpha$: Korrelationszeit.} $\alpha$ ist die über alle Lags aufsummierte Autokovarianz.
+Mit der integrierten Korrelationszeit (in Symbolen)
+\begin{equation}
+  \tau_{\mathrm{int}}:=\frac{\alpha}{C(0)}=1+2\sum_{\Delta=1}^{N-1}\rho(\Delta)
+\end{equation}
+ist für $L\gg N$ näherungsweise $\Var(\sbar)\approx C(0)\,\tau_{\mathrm{int}}/L$: Das Blockmittel verhält sich wie
+ein Mittel über $L/\tau_{\mathrm{int}}$ unabhängige momentane Werte. Im Kontinuum ist
+$\tau_{\mathrm{int}}\approx a\,N'$ mit $a$ aus Tabelle~\ref{tab:overview}, also etwa $0{,}6$ bis $0{,}72$
+CD-Fenster.
+
+\paragraph{Deutung von $\beta$: Randterm.} Symbole nahe am Blockrand haben nur auf einer Seite korrelierte
+Nachbarn im Block. Deshalb ist die Varianz etwas kleiner als $\alpha/L$. Relativ wirkt der Randterm wie
+$1-(\beta/\alpha)/L$, im Kontinuum $1-(b/a)/\eta$ mit $b/a\approx0{,}22$ bis $0{,}26$.
+
+\paragraph{Spektrale Sicht.} Mit dem Leistungsdichtespektrum
+$S_{\sigma^2}(f)=\sum_\Delta C(\Delta)\,e^{-\mathrm j2\pi f\Delta}$ ($f$ in Zyklen pro Symbol) ist
+\eqref{eq:var_exact} gleichwertig mit
+\begin{equation}
+  \Var\bigl(\sbar_\ell\bigr)=\int_{-1/2}^{1/2}S_{\sigma^2}(f)\,F_L(f)\,\mathrm df,\qquad
+  F_L(f)=\frac{\sin^2(\pi fL)}{L^2\sin^2(\pi f)} ,
+\end{equation}
+dem Fejér-Kern des Rechteck-Mittelwertfilters. Die Blockmittelung ist ein Tiefpass der Bandbreite $\sim1/L$.
+Für $L\gg N$ ist $S_{\sigma^2}$ über diese Bandbreite nahezu konstant; mit $\int F_L=1/L$ folgt
+$\Var\approx S_{\sigma^2}(0)/L=\alpha/L$. $\alpha$ ist also auch die spektrale Leistungsdichte der
+EEPN-Leistungsfluktuation bei $f=0$.
+
+\paragraph{Bezug zu~\cite{akf}.} Im Kontinuum ist $\alpha\approx C(0)\,a\,N'$ und $\beta\approx C(0)\,b\,N'^2$ mit
+$a=4J/c_0$ und $b=4K/c_0$, $c_0=C(0)/(\sph^4N'^2)$. Das ist Gl.~(block\_var) in~\cite{akf}; für CPR z.\,B.
+$4J=1/63$, $4K=1/280$, $c_0=1/45$ und damit $a=5/7$, $b=9/56$.
+
+%==========================================================================================
+\section{Kontinuumsgrenzwert}
+\label{sec:continuum}
+
+\begin{satz}[Varianzfaktor im Kontinuum]\label{thm:cont}
+Seien $\rho(\delta)$ die Kontinuums-AKF aus~\cite{akf} ($\rho(\Delta)\approx\rho(\Delta/N')$) und
+$\eta=L/N'$. Dann gilt
+\begin{equation}
+  \boxed{\;V(\eta)=\frac1{\eta^2}\int_{-\eta}^{\eta}(\eta-|\delta|)\,\rho(\delta)\,\mathrm d\delta
+  =\frac2{\eta^2}\int_0^{\eta}(\eta-\delta)\,\rho(\delta)\,\mathrm d\delta
+  =2\int_0^1(1-t)\,\rho(\eta t)\,\mathrm dt\;}
+  \label{eq:V_cont}
+\end{equation}
+und
+\begin{equation}
+  V_L=V(\eta)+\frac{1-\rho(\eta)-\eta\,\rho'(0^+)}{6L^2}+O\bigl(N'^{-2}\bigr),
+  \label{eq:em}
+\end{equation}
+mit $\rho(\eta)=0$ für $\eta\ge1$.
+\end{satz}
+
+\begin{proof}[Beweisskizze]
+Setze $g(x):=(L-|x|)\,\rho(x/N')$; dann ist $L^2V_L=\sum_{\Delta=-L}^{L}g(\Delta)$ bis auf den Fehler
+$O(N'^{-2})$ der diskreten AKF gegenüber der Kontinuums-AKF (\cite{akf}, Tab.~5). $g$ verschwindet bei $\pm L$ und
+ist auf beiden Seiten von $0$ glatt. Die Euler-Maclaurin-Formel, getrennt auf $[0,L]$ angewandt, ergibt
+\begin{equation*}
+  \sum_{\Delta=-L}^{L}g(\Delta)=2\int_0^Lg(x)\,\mathrm dx+\frac16\bigl[g'(L)-g'(0^+)\bigr]+\dots
+\end{equation*}
+mit $g'(L)=-\rho(\eta)$ und $g'(0^+)=-1+\eta\,\rho'(0^+)$. Die Substitution $x=N'\delta$ liefert
+$2\int_0^Lg=L^2\,\frac2{\eta^2}\int_0^\eta(\eta-\delta)\rho(\delta)\,\mathrm d\delta=L^2V(\eta)$. Die dritte Form
+in~\eqref{eq:V_cont} folgt mit $\delta=\eta t$.
+\end{proof}
+
+\paragraph{Deutung.} Die dritte Form ist das Kontinuumsgegenstück zu~\eqref{eq:VL_expect}: Der Abstand
+$|U_1-U_2|$ zweier unabhängig gleichverteilter Punkte auf $[0,1]$ hat die Dichte $2(1-t)$. Daher ist
+$V(\eta)=\E\{\rho(\eta\,|U_1-U_2|)\}$, wieder die mittlere Korrelation zweier zufällig im Block gewählter Symbole.
+
+\paragraph{Eigenschaften.}
+\begin{itemize}
+  \item \textbf{Universell.} $V$ hängt nur von $\eta$ und dem Verfahren ab, nicht von $\sph^2$ und nicht von
+        $\Ncd$ (bis auf $O(1/N'^2)$). Mit $N$ statt $N'$ als Skala entstünde ein Fehler $O(1/N)$, derselbe
+        Grund wie für die Ausrichtung $N_{\mathrm{CD}}+1=K(N'_{\mathrm{CD}}+1)$ im Downsampling.
+  \item \textbf{Monoton fallend.} $\rho$ ist für alle hier betrachteten Verfahren nicht wachsend (\cite{akf};
+        für LO-PC ist $\rho'<0$ auf beiden Ästen). Mit der dritten Form in~\eqref{eq:V_cont} ist dann auch
+        $V(\eta)$ nicht wachsend.
+  \item \textbf{Zwei Regime.} Für $\eta\le1$ liegt der ganze Block innerhalb eines CD-Fensters, alle Paare sind
+        korreliert und $V$ ist ein Polynom in $\eta$. Für $\eta\ge1$ tragen Paare mit Abstand über einem Fenster
+        nichts bei, und aus Satz~\ref{thm:long} wird
+        \begin{equation}
+          V(\eta)=\frac a\eta-\frac b{\eta^2},\qquad a=2\int_0^1\rho(\delta)\,\mathrm d\delta,\quad
+          b=2\int_0^1\delta\,\rho(\delta)\,\mathrm d\delta .
+          \label{eq:ab}
+        \end{equation}
+        An $\eta=1$ gehen beide Äste stetig ineinander über, $V(1)=a-b$.
+\end{itemize}
+
+\paragraph{Polynomregel.} Ist $\rho(\delta)=\sum_kr_k\delta^k$ ein Polynom auf $[0,\eta]$, folgt aus
+$\int_0^\eta(\eta-\delta)\,\delta^k\,\mathrm d\delta=\eta^{k+2}/((k+1)(k+2))$
+\begin{equation}
+  V(\eta)=\sum_k\frac{2\,r_k}{(k+1)(k+2)}\,\eta^k,\qquad
+  a=\sum_k\frac{2\,r_k}{k+1},\qquad b=\sum_k\frac{2\,r_k}{k+2}.
+  \label{eq:polyrule}
+\end{equation}
+Jeder Koeffizient der AKF wird also mit $2/((k+1)(k+2))$ gewichtet; so entstehen alle Formeln in
+Abschnitt~\ref{sec:explicit}.
+
+\paragraph{Diskrete Korrektur.} Der Term in~\eqref{eq:em} ist nur bei kurzen Blöcken und nur für LO-PC von
+Bedeutung. Für LO-PC ist $\rho'(0^+)=-4$ und $1-\rho(\eta)\approx4\eta$, also
+\begin{equation}
+  V_L-V(\eta)\approx\frac{8\eta}{6L^2}=\frac4{3LN'}\qquad(\eta\ll1).
+\end{equation}
+Für die Polynomkompensation ist $\rho'(0)=0$ und $1-\rho(\eta)\approx\kappa_m\eta^2$; die Korrektur ist dann
+$\kappa_m/(6N'^2)$ und damit von derselben Größe wie der übrige Diskretisierungsfehler. Praktisch wird das bei
+der downsampled Theorie sichtbar: Mit $N_{\mathrm{ds}}=52$ und $L_{\mathrm{ds}}=13$ ist $V_L$ für LO-PC um
+$0{,}19\,\%$ größer als $V(\eta)$, genau der Wert, den die ds-Theorie im langen Lauf zeigt
+(Tabelle~\ref{tab:longrun}). Beim vollen System ($N'=8873$, $L\ge2000$) ist die Korrektur $<10^{-7}$.
+
+%==========================================================================================
+\section{Explizite Formeln}
+\label{sec:explicit}
+
+Die AKFs stammen aus~\cite{akf} (Gl.~(cpr\_cont), (lo\_cont), (af\_cont) und Tab.~3), umgeschrieben in Potenzen
+von $\delta$. Alle Koeffizienten wurden exakt rational berechnet; die Kontinuums-AKF wurde dafür direkt aus dem
+Kern $k_m$ von~\cite{akf}, Gl.~(af\_kernel), neu integriert und stimmt mit~\cite{akf}, Tab.~3, für $m\le3$
+Koeffizient für Koeffizient überein.
+
+\subsection{CPR (\texorpdfstring{$m=0$}{m=0})}
+Aus~\cite{akf}, Gl.~(cpr\_cont), mit $s=1-\delta$:
+\begin{equation}
+  \rho_0(\delta)=s^4\Bigl(\frac{15}2-9s+\frac52s^2\Bigr)=(1-\delta)^4\Bigl(1+4\delta+\frac52\delta^2\Bigr)
+  =1-\frac{15}2\delta^2+10\delta^3-6\delta^5+\frac52\delta^6 .
+\end{equation}
+Die Polynomregel~\eqref{eq:polyrule} gewichtet die Koeffizienten $r_0=1$, $r_2=-\frac{15}2$, $r_3=10$, $r_5=-6$,
+$r_6=\frac52$ mit $1$, $\frac16$, $\frac1{10}$, $\frac1{21}$, $\frac1{28}$:
+\begin{equation}
+  \boxed{\;V_0(\eta)=\begin{cases}
+    1-\dfrac54\eta^2+\eta^3-\dfrac27\eta^5+\dfrac5{56}\eta^6, & 0\le\eta\le1,\\[1.5ex]
+    \dfrac5{7\eta}-\dfrac9{56\eta^2}, & \eta\ge1,
+  \end{cases}\;}
+\end{equation}
+mit $a=2(1-\frac52+\frac52-1+\frac5{14})=\frac57$ und $b=2(\frac12-\frac{15}8+2-\frac67+\frac5{16})=\frac9{56}$.
+
+\subsection{LO-Phasenkompensation}
+Aus~\cite{akf}, Gl.~(lo\_cont), folgt die kompakte Form
+\begin{equation}
+  \rho_{\mathrm{LO}}(\delta)=4(1-\delta)^4-3(1-2\delta)^2\,\mathbf 1\{\delta\le\tfrac12\},\qquad 0\le\delta\le1 .
+\end{equation}
+Der zweite Term beschreibt die Korrelation der beiden Fensterhälften vor und hinter der Referenzphase; er
+endet bei $\delta=\frac12$. Mit $G(\eta):=\frac2{\eta^2}\int_0^\eta(\eta-\delta)(1-\delta)^4\,\mathrm d\delta$ und
+$H(\eta):=\frac2{\eta^2}\int_0^{\min(\eta,1/2)}(\eta-\delta)(1-2\delta)^2\,\mathrm d\delta$ ist $V=4G-3H$ mit
+\begin{align}
+  G(\eta)&=\begin{cases}1-\frac43\eta+\eta^2-\frac25\eta^3+\frac1{15}\eta^4, & \eta\le1,\\[0.5ex]
+                        \frac2{5\eta}-\frac1{15\eta^2}, & \eta\ge1,\end{cases}&
+  H(\eta)&=\begin{cases}1-\frac43\eta+\frac23\eta^2, & \eta\le\frac12,\\[0.5ex]
+                        \frac1{3\eta}-\frac1{24\eta^2}, & \eta\ge\frac12,\end{cases}
+\end{align}
+also
+\begin{equation}
+  \boxed{\;V_{\mathrm{LO}}(\eta)=\begin{cases}
+    1-\dfrac43\eta+2\eta^2-\dfrac85\eta^3+\dfrac4{15}\eta^4, & 0\le\eta\le\frac12,\\[1.5ex]
+    4-\dfrac{16}3\eta+4\eta^2-\dfrac85\eta^3+\dfrac4{15}\eta^4-\dfrac1\eta+\dfrac1{8\eta^2}, & \frac12\le\eta\le1,\\[1.5ex]
+    \dfrac3{5\eta}-\dfrac{17}{120\eta^2}, & \eta\ge1.
+  \end{cases}\;}
+\end{equation}
+An $\eta=\frac12$ und $\eta=1$ gehen die Äste stetig ineinander über ($V=\frac{13}{20}$ bzw.\ $\frac{11}{24}$).
+
+\subsection{Ordnung \texorpdfstring{$m=1$}{m=1} (Timing-Recovery mit CPR)}
+Aus~\cite{akf}, Gl.~(af\_cont) mit Tab.~3:
+\begin{equation}
+\begin{aligned}
+  \rho_1(\delta)&=(1-\delta)^4\Bigl(1+4\delta-\tfrac{100}{11}\delta^2-\tfrac{60}{11}\delta^3+\tfrac{525}{11}\delta^4
+                  +\tfrac{504}{11}\delta^5+\tfrac{126}{11}\delta^6\Bigr)\\
+  &=1-\tfrac{210}{11}\delta^2+\tfrac{560}{11}\delta^3-\tfrac{1512}{11}\delta^5+\tfrac{1400}{11}\delta^6
+    +\tfrac{360}{11}\delta^7-\tfrac{735}{11}\delta^8+\tfrac{126}{11}\delta^{10},
+\end{aligned}
+\end{equation}
+\begin{equation}
+  \boxed{\;V_1(\eta)=\begin{cases}
+    1-\tfrac{35}{11}\eta^2+\tfrac{56}{11}\eta^3-\tfrac{72}{11}\eta^5+\tfrac{50}{11}\eta^6+\tfrac{10}{11}\eta^7
+     -\tfrac{49}{33}\eta^8+\tfrac{21}{121}\eta^{10}, & 0\le\eta\le1,\\[1.2ex]
+    \dfrac{250}{363\,\eta}-\dfrac2{11\,\eta^2}, & \eta\ge1.
+  \end{cases}\;}
+\end{equation}
+
+\subsection{Höhere Ordnungen}
+Für $m=2$ und $m=3$ ist $V(\eta)=\sum_kv_k\eta^k$ für $\eta\le1$ mit den Koeffizienten aus
+Tabelle~\ref{tab:vcoef}; für $\eta\ge1$ gilt~\eqref{eq:ab} mit $a$, $b$ aus Tabelle~\ref{tab:overview}. Für
+$m=10$ (kanonisches Setup \texttt{compare\_compensation\_schemes.m}) hat das Polynom Grad~46; dort sind nur die
+Kenngrößen angegeben ($a=0{,}713048$, $b=271/1524$, Anfangskrümmung $\kappa_{10}/6=4025/254$).
+
+\begin{table}[t]
+\centering
+\caption{Koeffizienten $v_k$ von $V(\eta)=\sum_kv_k\eta^k$ ($0\le\eta\le1$) für $m=2,3$ (exakt rational;
+nicht aufgeführte $k$ haben $v_k=0$). Kontrolle: $\sum_kv_k=a-b$.}
+\label{tab:vcoef}
+\small
+\begin{tabular}{rrr@{\qquad}rrr}
+\toprule
+$k$ & $m=2$ & $m=3$ & $k$ & $m=2$ & $m=3$\\
+\midrule
+0 & $1$            & $1$              & 10 & $1946/121$ & $48636/185$\\
+2 & $-105/22$      & $-231/37$        & 11 &            & $2940/481$\\
+3 & $126/11$       & $3696/185$       & 12 & $-690/143$ & $-7194/37$\\
+5 & $-372/11$      & $-528/5$         & 14 & $15/22$    & $17853/185$\\
+6 & $1575/44$      & $5544/37$        & 16 &            & $-18095/629$\\
+7 & $410/33$       & $2684/37$        & 18 &            & $2695/703$\\
+8 & $-343/11$      & $-45276/185$     &    &            & \\
+9 & $-280/121$     & $-5992/185$      &    &            & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Zahlenwerte}
+Tabelle~\ref{tab:values} listet $V(\eta)$ für typische Blocklängen.
+
+\begin{table}[t]
+\centering
+\caption{Varianzfaktor $V(\eta)=\Var(\sbar)/\Var(\sigma^2)$ im Kontinuumsgrenzwert.}
+\label{tab:values}
+\begin{tabular}{lccccccc}
+\toprule
+$\eta=L/N'$ & $0{,}1$ & $0{,}25$ & $0{,}5$ & $1$ & $2$ & $4$ & $8$\\
+\midrule
+LO-PC & $0{,}8851$ & $0{,}7677$ & $0{,}6500$ & $0{,}4583$ & $0{,}2646$ & $0{,}1411$ & $0{,}0728$\\
+CPR   & $0{,}9885$ & $0{,}9372$ & $0{,}8050$ & $0{,}5536$ & $0{,}3170$ & $0{,}1685$ & $0{,}0868$\\
+$m=1$ & $0{,}9732$ & $0{,}8754$ & $0{,}7089$ & $0{,}5069$ & $0{,}2989$ & $0{,}1608$ & $0{,}0832$\\
+$m=2$ & $0{,}9634$ & $0{,}8567$ & $0{,}7264$ & $0{,}5268$ & $0{,}3097$ & $0{,}1664$ & $0{,}0861$\\
+$m=3$ & $0{,}9566$ & $0{,}8562$ & $0{,}7429$ & $0{,}5347$ & $0{,}3136$ & $0{,}1684$ & $0{,}0871$\\
+$m=10$& $0{,}9472$ & $0{,}8792$ & $0{,}7538$ & $0{,}5352$ & $0{,}3121$ & $0{,}1671$ & $0{,}0864$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==========================================================================================
+\section{Deutung}
+\label{sec:interpret}
+
+\paragraph{Kurze Blöcke: Knick gegen glatte AKF.} Aus der Polynomregel folgt allgemein
+\begin{equation}
+  V(\eta)=1+\frac{\rho'(0^+)}3\,\eta+\frac{\rho''(0)}{12}\,\eta^2+O(\eta^3).
+\end{equation}
+\begin{itemize}
+  \item \textbf{LO-PC:} Die AKF hat bei $0$ einen Knick, $\rho'(0^+)=-4$ (\cite{akf}, Abschnitt~6). Daher fällt
+        die Varianz sofort \emph{linear}: $V\approx1-\frac43\eta$. Schon ein Block von $0{,}1\,\Ncd$ Symbolen
+        senkt die Varianz um gut $11\,\%$. Die Ursache ist die Referenzphase: Sie ist ein Punktwert des
+        Wiener-Prozesses und verschiebt beim Weiterschieben des Fensters alle Residuen gemeinsam.
+  \item \textbf{Polynomkompensation:} Die AKF ist bei $0$ glatt, $\rho_m=1-\kappa_m\delta^2+\dots$ mit
+        $\kappa_m=8(2m+1)(2m+3)(2m+5)/[(2m+3)(2m+5)+(2m+1)^2]$ (\cite{akf}, Abschnitt~7.4). Daher fällt die
+        Varianz nur \emph{quadratisch}:
+        \begin{equation}
+          V_m(\eta)\approx1-\frac{\kappa_m}6\,\eta^2,
+        \end{equation}
+        z.\,B.\ $1-1{,}25\,\eta^2$ für CPR. Ein Block von $0{,}1\,\Ncd$ senkt die Varianz bei CPR nur um $1\,\%$,
+        einer von $0{,}25\,\Ncd$ um $6\,\%$. Mit wachsendem $m$ wird $\kappa_m$ größer; kurze Blöcke wirken dann
+        stärker.
+\end{itemize}
+
+\paragraph{Lange Blöcke: Korrelationszeit und effektive Zahl.} Für $\eta\ge1$ ist
+\begin{equation}
+  L_{\mathrm{eff}}=\frac1{V(\eta)}=\frac{\eta^2}{a\eta-b}=\frac\eta a+\frac b{a^2}+O(1/\eta).
+\end{equation}
+Ein Block enthält also etwa $\eta/a$ unabhängige \glqq Blicke\grqq{} auf die Störung; die Korrelationszeit ist
+$a\,N'\approx0{,}6\,N'$ (LO-PC) bzw.\ $\approx0{,}7\,N'$ (alle Polynomkompensationen). $a$ hängt kaum von $m$ ab: Die
+Korrelationslänge wird vom CD-Gedächtnis bestimmt, nicht von der Kompensationsordnung (vgl.~\cite{akf},
+Abschnitt~7.4).
+
+\paragraph{Auslegung.} Um die Standardabweichung der Blockleistung zu halbieren ($V=\frac14$), braucht man
+$\eta_{1/4}\approx2{,}1$ (LO-PC) bzw.\ $2{,}5$ bis $2{,}6$ (Polynomkompensation) CD-Fenster
+(Tabelle~\ref{tab:overview}). Für die relative Streuung
+\begin{equation}
+  \frac{\sqrt{\Var(\sbar)}}{\mu}=\sqrt{\frac{C(0)}{\mu^2}\,V(\eta)}
+\end{equation}
+mit $C(0)/\mu^2=\frac23,\frac45,\frac{11}{28}$ für LO-PC, CPR, $m=1$ (\cite{akf}, Tab.~1) ergeben sich die Werte in
+Tabelle~\ref{tab:cv}.
+
+\begin{table}[t]
+\centering
+\caption{Relative Streuung $\sqrt{\Var(\sbar)}/\mu$ der blockgemittelten Störleistung.}
+\label{tab:cv}
+\begin{tabular}{lcccccccc}
+\toprule
+$\eta$ & $0$ (momentan) & $0{,}1$ & $0{,}25$ & $0{,}5$ & $1$ & $2$ & $4$ & $8$\\
+\midrule
+LO-PC & $0{,}816$ & $0{,}768$ & $0{,}715$ & $0{,}658$ & $0{,}553$ & $0{,}420$ & $0{,}307$ & $0{,}220$\\
+CPR   & $0{,}894$ & $0{,}889$ & $0{,}866$ & $0{,}802$ & $0{,}665$ & $0{,}504$ & $0{,}367$ & $0{,}263$\\
+$m=1$ & $0{,}627$ & $0{,}618$ & $0{,}586$ & $0{,}528$ & $0{,}446$ & $0{,}343$ & $0{,}251$ & $0{,}181$\\
+$m=10$& $0{,}290$ & $0{,}282$ & $0{,}272$ & $0{,}252$ & $0{,}212$ & $0{,}162$ & $0{,}118$ & $0{,}085$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%==========================================================================================
+\section{Anwendung und Grenzen}
+\label{sec:apps}
+
+\paragraph{Rezept.} Für ein System mit Linienbreite $\Delta\nu$, Symbolrate $f_{\mathrm{sym}}$ und CD-Gedächtnis
+$\Ncd$:
+\begin{enumerate}
+  \item $N'=2\lceil\Ncd/2\rceil+1$ (Fenstergröße wie in der Simulation) und $\sph^2N'=2\pi\Delta\nu\,N'/f_{\mathrm{sym}}$,
+        die Phasenvarianz über ein CD-Gedächtnis;
+  \item $\eta=L/N'$;
+  \item $\mu=\mu_0\,\sph^2N'$ mit $\mu_0=\frac14,\frac16,\frac1{15}$ für LO-PC, CPR, $m=1$ und
+        $\Var(\sbar)=c_0\,(\sph^2N')^2\,V(\eta)$ mit $c_0$ aus Tabelle~\ref{tab:overview}.
+\end{enumerate}
+Die konstante Rauschleistung verschiebt nur den Mittelwert.
+
+\begin{beispiel}[kanonisches CPR-System]
+$\Ncd=8872$, $\Delta\nu=115$\,kHz, $f_{\mathrm{sym}}=130$\,GBd: $N'=8873$, $\sph^2N'=0{,}04932$,
+$\mu=8{,}220\cdot10^{-3}$ und $\Var(\sigma^2)=\sph^4N'^2/45=5{,}405\cdot10^{-5}$. Für $L=17746$ ist $\eta=2$,
+$V=\frac5{14}-\frac9{224}=0{,}3170$ und $\Var(\sbar)=1{,}713\cdot10^{-5}$; die Eigenwert-Theorie in
+\texttt{compare\_blocklength\_TGN\_cases.m} liefert $1{,}714\cdot10^{-5}$.
+\end{beispiel}
+
+\paragraph{Zwei-Momenten-Näherung (Satterthwaite).} Mit exaktem Mittelwert und exakter Varianz lassen sich die
+Parameter der Näherung $\sbar\approx g\,\chi^2_h$ geschlossen angeben:
+\begin{equation}
+  h(\eta)=\frac{2\mu^2}{\Var(\sbar)}=\frac{h_0}{V(\eta)},\qquad
+  g(\eta)=\frac{\Var(\sbar)}{2\mu}=\sph^2N'\,\frac{c_0}{2\mu_0}\,V(\eta),
+\end{equation}
+mit $h_0=2\mu_0^2/c_0=3,\frac52,\frac{56}{11},\frac{81}{11},\frac{352}{37},\frac{3025}{127}$ für LO-PC, CPR, $m=1,2,3,10$.
+Die Freiheitsgrade wachsen wie $1/V(\eta)$, für große $\eta$ etwa linear. Die Näherung ist aber im Tail zu optimistisch:
+Den tiefen Tail bestimmt der größte Eigenwert $\mu_1$ von $\bB$, die Näherung ersetzt ihn durch
+$g=\sum\mu_q^2/\sum\mu_q<\mu_1$. Gegen exakte Eigenwerte ($\Ncd=200$, Sattelpunkt) liegen ihre Quantile bei
+CCDF $10^{-4}$ bzw.\ $10^{-6}$ um $11$ bis $21\,\%$ bzw.\ $16$ bis $28\,\%$ zu tief ($\eta\le2$), bei $\eta=8$ noch
+um $4$ bis $6\,\%$ bzw.\ $7$ bis $9\,\%$ (Tabelle~\ref{tab:satt}).
+
+\begin{table}[t]
+\centering
+\caption{Quantilfehler der Satterthwaite-Näherung gegen exakte Eigenwerte von $\bB$ ($\Ncd=200$), in Prozent,
+bei CCDF $10^{-2}$ / $10^{-4}$ / $10^{-6}$.}
+\label{tab:satt}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+$\eta$ & $0{,}25$ & $1$ & $2$ & $8$\\
+\midrule
+LO-PC & $-4{,}9$ / $-13{,}8$ / $-18{,}6$ & $-5{,}3$ / $-16{,}5$ / $-22{,}8$ & $-3{,}9$ / $-11{,}0$ / $-15{,}9$ & $-1{,}6$ / $-4{,}3$ / $-6{,}6$\\
+CPR   & $-8{,}3$ / $-18{,}9$ / $-23{,}3$ & $-7{,}2$ / $-19{,}3$ / $-25{,}2$ & $-5{,}0$ / $-14{,}2$ / $-19{,}9$ & $-2{,}3$ / $-6{,}2$ / $-9{,}3$\\
+$m=1$ & $-7{,}9$ / $-21{,}2$ / $-27{,}7$ & $-6{,}4$ / $-16{,}7$ / $-22{,}8$ & $-4{,}4$ / $-12{,}3$ / $-17{,}9$ & $-1{,}7$ / $-4{,}7$ / $-7{,}4$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Grenzen.}
+\begin{itemize}
+  \item $V(\eta)$ legt nur die Varianz fest. Für CCDF-Werte im Tail braucht man weiterhin die Eigenwerte von
+        $\bB$ (Bemerkung in Abschnitt~\ref{sec:B}).
+  \item Alle Aussagen gelten im TGN-Modell: Wiener-Phase, ideale lineare Kompensation über das CD-Fenster,
+        Kleinwinkelnäherung. Farbiges Phasenrauschen würde die AKF über das CD-Fenster hinaus verlängern; dann
+        entfällt die exakte Form von Satz~\ref{thm:long}.
+  \item Die aus Symbolen \emph{geschätzte} Fehlerleistung enthält zusätzlich die symbolweise Streuung von
+        $|e_\ell|^2$ (\cite{akf}, Abschnitt~8); die Formeln gelten für das Blockmittel der Modellleistung.
+\end{itemize}
+
+%==========================================================================================
+\section{Numerische Prüfung}
+\label{sec:validation}
+
+\paragraph{Exakte Rechnung.} Die Kontinuums-AKFs für $m=0,1,2,3,10$ wurden in exakter rationaler Arithmetik
+(Python \texttt{fractions}) aus dem Kern $k_m$ von~\cite{akf} neu integriert. Sie reproduzieren $\mu_m$, $C_m(0)$,
+$\kappa_m$ und Tab.~3 aus~\cite{akf} exakt, ebenso $4J$ und $4K$ aus Tab.~4 (über $a=4J/c_0$, $b=4K/c_0$).
+Daraus folgen alle Koeffizienten in Abschnitt~\ref{sec:explicit}; die Stetigkeit bei $\eta=\frac12$ (LO-PC) und
+$\eta=1$ ist exakt erfüllt.
+
+\paragraph{Identitäten (float64, explizite Matrizen).}
+\begin{itemize}
+  \item Lemma~\ref{lem:B}: \eqref{eq:VL} gegen $\tr(\bB^2)/\tr(\bA^2)$ mit explizitem $\bB$ ($\Ncd=120$,
+        $L\in\{1,7,60,121,300\}$, LO-PC, CPR, $m=1,2$): maximale Abweichung $2{,}2\cdot10^{-16}$.
+  \item Satz~\ref{thm:long}: $\alpha/L-\beta/L^2$ mit diskreten $\alpha,\beta$ gegen~\eqref{eq:VL}
+        ($\Ncd=1000$, $L\ge N$): maximale relative Abweichung $2{,}2\cdot10^{-16}$; dabei
+        $\alpha/(C(0)N')=0{,}714284$ und $\beta/(C(0)N'^2)=0{,}160714$ für CPR ($a=0{,}714286$, $b=0{,}160714$).
+\end{itemize}
+
+\paragraph{Kontinuum gegen exakt diskret.} Tabelle~\ref{tab:cont} vergleicht $V(\eta)$ mit $V_L$ aus der exakten
+diskreten AKF ($\Ncd=1000$). Ohne Korrektur ist die Abweichung höchstens $5\cdot10^{-6}$, außer bei LO-PC mit
+kurzen Blöcken ($\eta\lesssim0{,}25$); dort erklärt~\eqref{eq:em} sie bis auf $<10^{-6}$. Eine unabhängige
+MATLAB-Prüfung gegen $\tr(\bB^2)$ aus \texttt{eig(B)} ($\Ncd=400$, $\eta=0{,}1\dots4$) ergab für CPR und $m=1$
+höchstens $1{,}2\cdot10^{-5}$. Für LO-PC waren es $-8{,}2\cdot10^{-5}$ bei $\eta=0{,}1$ und $-3{,}4\cdot10^{-5}$ bei
+$\eta=0{,}25$; \eqref{eq:em} sagt $8{,}2\cdot10^{-5}$ bzw.\ $3{,}2\cdot10^{-5}$ voraus.
+
+\begin{table}[t]
+\centering
+\caption{Relative Abweichung $V(\eta)/V_L-1$ gegen die exakte diskrete Rechnung ($\Ncd=1000$, $N'=1001$), ohne und
+mit der Korrektur aus~\eqref{eq:em}.}
+\label{tab:cont}
+\small
+\begin{tabular}{rrcccc}
+\toprule
+$L$ & $\eta$ & LO-PC & LO-PC korr. & CPR & $m=1$\\
+\midrule
+3    & $0{,}003$ & $-4{,}4\cdot10^{-4}$ & $-3\cdot10^{-9}$   & $-1{,}2\cdot10^{-6}$ & $-3{,}1\cdot10^{-6}$\\
+10   & $0{,}010$ & $-1{,}3\cdot10^{-4}$ & $-1\cdot10^{-8}$   & $-1{,}2\cdot10^{-6}$ & $-2{,}9\cdot10^{-6}$\\
+100  & $0{,}100$ & $-1{,}3\cdot10^{-5}$ & $-1\cdot10^{-7}$   & $-8{,}0\cdot10^{-7}$ & $-1{,}2\cdot10^{-6}$\\
+500  & $0{,}500$ & $-3{,}4\cdot10^{-6}$ & $-6\cdot10^{-7}$   & $+3{,}8\cdot10^{-7}$ & $+1{,}4\cdot10^{-6}$\\
+1001 & $1$       & $-2{,}3\cdot10^{-6}$ & $-5\cdot10^{-7}$   & $+1{,}1\cdot10^{-6}$ & $+1{,}6\cdot10^{-6}$\\
+8008 & $8$       & $-1{,}4\cdot10^{-6}$ & $-2\cdot10^{-7}$   & $+1{,}7\cdot10^{-6}$ & $+2{,}0\cdot10^{-6}$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Simulation.} Tabelle~\ref{tab:longrun} vergleicht $V(\eta)$ mit dem langen Lauf von
+\texttt{compare\_blocklength\_TGN\_cases.m} ($\Ncd=8872$, 64 Replikationen zu $2{,}8\cdot10^7$ Symbolen, disjunkte
+Blöcke) und mit der dort verwendeten downsampled Eigenwert-Theorie ($N_{\mathrm{ds}}=52$). Beide Spalten sind auf
+den jeweiligen Wert bei $L=1$ normiert. Die Simulation trifft $V(\eta)$ auf $\le0{,}33\,\%$; nur bei $m=1$ und
+$\eta=8$ liegt sie $1{,}1\,\%$ darüber, bei nur $25536$ Blöcken. Die ds-Theorie liegt für CPR und $m=1$ innerhalb
+$0{,}07\,\%$. Für LO-PC ist sie um $0{,}05$ bis $0{,}19\,\%$ größer; das ist die diskrete Korrektur~\eqref{eq:em} bei
+$N'_{\mathrm{ds}}=53$, die für $L_{\mathrm{ds}}=13,53,212,424$ genau $0{,}187$, $0{,}065$, $0{,}045$ und $0{,}042\,\%$
+vorhersagt. Der Rest von höchstens $0{,}012\,\%$ ist der Downsampling-Fehler $O(N_{\mathrm{ds}}^{-2})$.
+
+\begin{table}[t]
+\centering
+\caption{$V(\eta)$ gegen Simulation und ds-Theorie aus \texttt{compare\_blocklength\_TGN\_cases.m} (langer Lauf),
+jeweils normiert auf $L=1$. In Klammern die relative Abweichung zu $V(\eta)$.}
+\label{tab:longrun}
+\small
+\begin{tabular}{llccc}
+\toprule
+Verfahren & $\eta$ & $V(\eta)$ & Simulation & ds-Theorie\\
+\midrule
+CPR   & $0{,}245$ & $0{,}9393$ & $0{,}9391$ ($-0{,}02\,\%$) & $0{,}9394$ ($+0{,}01\,\%$)\\
+      & $1$       & $0{,}5536$ & $0{,}5521$ ($-0{,}27\,\%$) & $0{,}5534$ ($-0{,}04\,\%$)\\
+      & $4$       & $0{,}1685$ & $0{,}1690$ ($+0{,}25\,\%$) & $0{,}1684$ ($-0{,}06\,\%$)\\
+      & $8$       & $0{,}0868$ & $0{,}0867$ ($-0{,}05\,\%$) & $0{,}0867$ ($-0{,}06\,\%$)\\
+\midrule
+LO-PC & $0{,}245$ & $0{,}7707$ & $0{,}7694$ ($-0{,}16\,\%$) & $0{,}7721$ ($+0{,}19\,\%$)\\
+      & $1$       & $0{,}4583$ & $0{,}4569$ ($-0{,}31\,\%$) & $0{,}4587$ ($+0{,}08\,\%$)\\
+      & $4$       & $0{,}1411$ & $0{,}1416$ ($+0{,}32\,\%$) & $0{,}1412$ ($+0{,}05\,\%$)\\
+      & $8$       & $0{,}0728$ & $0{,}0729$ ($+0{,}21\,\%$) & $0{,}0728$ ($+0{,}05\,\%$)\\
+\midrule
+$m=1$ & $0{,}245$ & $0{,}8789$ & $0{,}8788$ ($-0{,}02\,\%$) & $0{,}8788$ ($-0{,}02\,\%$)\\
+      & $1$       & $0{,}5069$ & $0{,}5066$ ($-0{,}05\,\%$) & $0{,}5066$ ($-0{,}06\,\%$)\\
+      & $4$       & $0{,}1608$ & $0{,}1613$ ($+0{,}33\,\%$) & $0{,}1607$ ($-0{,}07\,\%$)\\
+      & $8$       & $0{,}0832$ & $0{,}0842$ ($+1{,}14\,\%$) & $0{,}0832$ ($-0{,}07\,\%$)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\note{Offener Punkt, unabhängig von $V(\eta)$: Die \emph{absolute} simulierte Varianz bei $L=1$ liegt im langen
+Lauf um $1{,}4\,\%$ (CPR), $0{,}9\,\%$ (LO-PC) und $0{,}1\,\%$ ($m=1$) unter $c_0(\sph^2N')^2$. Die Normierung auf
+$L=1$ in Tabelle~\ref{tab:longrun} nimmt diesen Faktor heraus; die Abhängigkeit von der Blocklänge stimmt.}
+
+%==========================================================================================
+\begin{thebibliography}{9}
+\bibitem{akf}
+\texttt{Code/Derivations/akf\_derivations.tex}: Autokorrelation der momentanen EEPN-Störleistung
+(LO-PC, CPR, Ordnung~$m$), insbesondere Satz~1, Abschnitte~4--7 und Abschnitt~8 (Blockmittel, dort nach
+\texttt{HIWI.pdf}, S.~9--10).
+
+\bibitem{paper}
+\texttt{Tex\_Code/tex\_files/06\_statistial\_analysis.tex}, Abschnitt \emph{Block-based}
+(\texttt{sec:statistics:block}) und \emph{Downsampled Version} (\texttt{sec:statistics:downsampled}).
+
+\bibitem{scripts}
+\texttt{Code/experiments/compare\_blocklength\_TGN.m} und \texttt{compare\_blocklength\_TGN\_cases.m}:
+Simulation und downsampled Eigenwert-Theorie des Blockmittels.
+\end{thebibliography}
+
+\end{document}

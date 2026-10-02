@@ -41,24 +41,25 @@
 %   run_mode = 'smoke' (about 1-2 min) or 'full' (long, see plan below).
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
+
+% Write results to disk (.mat in Code/results/, CSV in Tex_Code/data/)? Default false: a plain run
+% only computes, prints and plots. Set to true deliberately for a (re-)export.
+save_results = false;
 
 %% Run mode
 run_mode = 'smoke';    % 'smoke' | 'full'
 
-%% Baseline parameters ("Konventionelles Setup", see compare_compensation_schemes.m)
-base.symbol_rate = 130e9;                   % Symbol rate in Baud
-base.linewidth = 115e3;                     % LO linewidth in Hz
-base.fiber_length = 2850;                   % Fiber length in km
+%% Baseline system (center point of all sweeps below; see configs/system_config.m)
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial'
+base = system_config(system_name);          % base.snr = 1300 dB (noise-free; isolates EEPN)
 
+%% Baseline parameters
 base.mod_order = 16;                        % Modulation format
 base.oversampling_factor = 2;               % Oversampling factor
 
 base.RRC_roll_off = 0.01;                   % RRC roll-off (pulse shaping & matched filter)
 base.RRC_span = 200;                        % RRC span in symbols
-
-base.snr = 1300;                            % SNR in dB (effectively noise-free; isolates EEPN)
-base.D_cd = 23e-12/(1e-9);                  % Chromatic dispersion parameter in s/(km*m)
 
 base.compensation_filter_taps = 60;         % Model FIR taps at the baseline (as for the compensation filters)
 base.compensation_block_length = 1000;      % Block length of the overlap-add filter
@@ -79,8 +80,8 @@ crit.hop_max = 50;               % The error of the quasi-static filter update g
 switch run_mode
     case 'smoke'
         plan.M_base = 3;  plan.N_base = 2e5;
-        plan.L_list = [1000 2850];                 % km, at R0
-        plan.nu_list = [30e3 115e3 400e3];         % Hz
+        plan.L_mult = [1000 2850]/2850;            % km, as multiples of the baseline L0 (former absolute grid around 2850 km)
+        plan.nu_mult = [30e3 115e3 400e3]/115e3;   % Hz, as multiples of the baseline nu0 (former absolute grid around 115 kHz)
         plan.R_line = [32e9 65e9];                 % additional symbol rates at baseline L, nu
         plan.collapse_f = 0.5;                     % R' = f*R0, L' = L0/f^2, nu' = f*nu0 (same N_CD, S)
         plan.M_sweep = 2; plan.N_per_CD = 15; plan.N_min = 2e5; plan.N_max = 3e5;
@@ -90,8 +91,8 @@ switch run_mode
         plan.converged_taps = 120; plan.converged_overlap = 0.99;
     case 'full'
         plan.M_base = 8;  plan.N_base = 4e5;
-        plan.L_list = [500 1000 2850 5700 11400];
-        plan.nu_list = [10e3 30e3 115e3 400e3 1200e3];
+        plan.L_mult = [500 1000 2850 5700 11400]/2850;              % km, as multiples of the baseline L0
+        plan.nu_mult = [10e3 30e3 115e3 400e3 1200e3]/115e3;        % Hz, as multiples of the baseline nu0
         plan.R_line = [32e9 65e9 260e9];
         plan.collapse_f = [0.5 2];
         plan.M_sweep = 4; plan.N_per_CD = 40; plan.N_min = 2e5; plan.N_max = 2e6;
@@ -102,6 +103,10 @@ switch run_mode
     otherwise
         error('compare_model_accuracy:UnknownRunMode', 'Unknown run_mode "%s".', run_mode);
 end
+
+% The baseline is a grid point by construction (section D looks it up: ref = find(...)).
+plan.L_list = plan.L_mult*base.fiber_length;       % km, at R0
+plan.nu_list = plan.nu_mult*base.linewidth;        % Hz
 
 seed_base = 1000;    % Baseline/convergence realizations: rng(seed_base + r)
 seed_sweep = 5000;   % Sweep cell k, realization r: rng(seed_sweep + 100*k + r)
@@ -498,19 +503,23 @@ fprintf('\n%d of %d sweep cells satisfy MER <= %.0f dB and |bias| <= %.1f dB.\n'
     nnz(T.good), num_cells, crit.mer_good_dB, crit.bias_good_dB);
 
 %% Save results (configuration, seeds, MATLAB version, metrics)
-results_dir = fullfile(fileparts(mfilename('fullpath')), '..', 'results');
-if ~exist(results_dir, 'dir')
-    mkdir(results_dir);
+if save_results
+    results_dir = fullfile(fileparts(mfilename('fullpath')), '..', 'results');
+    if ~exist(results_dir, 'dir')
+        mkdir(results_dir);
+    end
+    results.run_mode = run_mode; results.base = base; results.crit = crit; results.plan = plan;
+    results.seed_base = seed_base; results.seed_sweep = seed_sweep;
+    results.matlab_version = version(); results.baseline = rmfield(acc0, {'Pc_b', 'Pm_b', 'E_b', 'Pt_b'});
+    results.convergence = struct('taps', conv_taps, 'MER_dB', conv_MER, 'MER_std_dB', conv_MER_std, 'bias_dB', conv_bias, ...
+        'hop', conv_hop, 'hop_MER_dB', hop_MER, 'hop_MER_std_dB', hop_MER_std, 'hop_bias_dB', hop_bias);
+    results.sweep = T;
+    results_file = fullfile(results_dir, sprintf('compare_model_accuracy_%s_%s_%s.mat', run_mode, system_name, char(datetime('now', 'Format', 'yyyyMMdd_HHmmss'))));
+    save(results_file, 'results');
+    fprintf('Saved %s (total %.0f s).\n', results_file, toc(tic_total));
+else
+    fprintf('save_results = false: nothing written to disk (set save_results = true at the top of the script to export).\n');
 end
-results.run_mode = run_mode; results.base = base; results.crit = crit; results.plan = plan;
-results.seed_base = seed_base; results.seed_sweep = seed_sweep;
-results.matlab_version = version(); results.baseline = rmfield(acc0, {'Pc_b', 'Pm_b', 'E_b', 'Pt_b'});
-results.convergence = struct('taps', conv_taps, 'MER_dB', conv_MER, 'MER_std_dB', conv_MER_std, 'bias_dB', conv_bias, ...
-    'hop', conv_hop, 'hop_MER_dB', hop_MER, 'hop_MER_std_dB', hop_MER_std, 'hop_bias_dB', hop_bias);
-results.sweep = T;
-results_file = fullfile(results_dir, sprintf('compare_model_accuracy_%s_%s.mat', run_mode, char(datetime('now', 'Format', 'yyyyMMdd_HHmmss'))));
-save(results_file, 'results');
-fprintf('Saved %s (total %.0f s).\n', results_file, toc(tic_total));
 
 %% Local functions
 function cfg = make_cfg(base, R, L, nu, taps, N, plan, crit)
@@ -546,12 +555,12 @@ function cfg = make_cfg(base, R, L, nu, taps, N, plan, crit)
 end
 
 function N_CD = cd_memory_of(base, R, L)
-%CD_MEMORY_OF CD memory in symbols as in init_parameter.m
-%(round(D_cd*L*lambda^2/c_0*R^2)), vectorized over R and L.
+%CD_MEMORY_OF CD memory in symbols as in init_parameter.m (nearest even
+%number to D_cd*L*lambda^2/c_0*R^2), vectorized over R and L.
     ref = base;
     ref.num_transmission_symbols = 2;
     ref = init_parameter(ref);      % only for lambda and c_0
-    N_CD = round(base.D_cd.*L.*ref.lambda^2./ref.c_0.*R.^2);
+    N_CD = 2*round(base.D_cd.*L.*ref.lambda^2./ref.c_0.*R.^2/2);
 end
 
 function marker = tag_marker(tag)

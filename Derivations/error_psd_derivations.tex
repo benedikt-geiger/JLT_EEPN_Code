@@ -1,0 +1,429 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,hyperref}
+\usepackage[T1]{fontenc}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\Rs}{R_{\mathrm{sym}}}
+\newcommand{\Ts}{T_{\mathrm{sym}}}
+\newcommand{\nc}{N_{\mathrm{CD}}}
+\newcommand{\sigph}{\sigma_{\mathrm{ph}}}
+\newcommand{\ep}{\sigma^2_{\mathrm{EEPN}}}
+\title{Temporal spectra of EEPN error power\protect\\and higher-order phase distortions}
+\author{Research derivation accompanying the MATLAB experiment}
+\date{1 October 2026}
+\begin{document}
+\maketitle
+
+\paragraph{Answer and scope.}
+The spectra do \emph{not} generally have the same shape. A timing coefficient,
+a phase-offset residual, a higher-order phase coefficient, and a squared
+symbol error are different stochastic processes. This note derives exact
+discrete spectra for the finite-window Wiener phase model, then states the
+additional assumptions needed to connect those spectra to measured
+$|y_\ell-x_\ell|^2$. ``Higher order'' means polynomial dependence on the
+frequency/delay coordinate after an affine fit, not a higher term in the
+Taylor series of $\exp(\mathrm{j}\theta)$.
+
+Balducci et al.~\cite{balducci} derive a timing-jitter PSD in Eq.~(13), and
+mean interferent power in Eqs.~(20)--(21). The latter mean does not determine
+a temporal PSD. The derivation below extends the filtering idea underlying
+their Appendix C using Gaussian fourth moments. It uses this project's
+symbol-rate CD window: $\nc=N+1=2M+1$ samples, with
+$\sigph^2=2\pi\Delta\nu/\Rs$. Balducci's half-window convention is different.
+All model-to-waveform comparisons also assume approximately Nyquist pulses,
+unit mean symbol energy and small residual phase.
+
+\section{Which process and which frequency?}
+Define the complex error and its measured power by
+\begin{equation}
+ \varepsilon_\ell=y_\ell-x_\ell,\qquad v_\ell=|\varepsilon_\ell|^2.
+\end{equation}
+The model quantity $\sigma^2_{\mathrm{EEPN},\ell}$ is a phase-path-dependent
+distortion power, approximately a conditional symbol-error variance. It is
+not the realized squared error $v_\ell$ of a single random data symbol.
+In particular, $|\mathcal F\{\varepsilon\}|^2$ and the PSD of
+$v=|\varepsilon|^2$ must not be interchanged.
+
+Use $\nu$ for temporal Fourier frequency in Hz; $f$ remains the frequency
+coordinate of the time-varying optical/baseband transfer function. All PSDs
+here are two-sided and centred, over one Nyquist interval. For the model
+power, the convention is
+\begin{equation}\label{eq:psddef}
+ S_{\ep}(\nu)=\Ts\sum_{\Delta\ell\in\mathbb Z}C(\Delta\ell)
+       \exp(-\mathrm{j}2\pi\nu\Ts\Delta\ell),\qquad
+ \int_{-\Rs/2}^{\Rs/2} S_{\ep}(\nu)\,\mathrm d\nu=C(0).
+\end{equation}
+Here $C$ is exactly the autocovariance in the paper's notation. The raw,
+noncentred power spectrum additionally contains
+$\bigl(\E\{\sigma^2_{\mathrm{EEPN},\ell}\}\bigr)^2\delta(\nu)$
+on this interval. The experiment subtracts the time mean before Welch
+estimation and reports the mean separately. This removes the DC line,
+not the finite continuous PSD at zero frequency.
+
+\section{Linear phase processes: a finite increment filter}
+The symbol-rate increments $\Delta\varphi_\ell$ are independent, real
+Gaussian variables with variance $\sigph^2$. Rather than assigning an ordinary
+stationary PSD to the nonstationary Wiener phase, express each zero-sum
+phase functional directly as a finite filter of these increments.
+
+Let $\psi_p(k)$ be real discrete orthonormal polynomials with positive
+leading coefficients on $k=-M,\ldots,M$:
+\begin{equation}
+ \sum_{k=-M}^{M}\psi_p(k)\psi_q(k)=\delta_{pq},\qquad
+ \psi_0(k)=\nc^{-1/2}.
+\end{equation}
+For $p=1,\ldots,N$, define energy-normalized mode coefficients and their filters:
+\begin{align}
+ z_{\ell,p}&=\frac{1}{\sqrt{\nc}}\sum_{k=-M}^{M}\psi_p(k)\varphi_{\ell+k}
+       =\sum_{j=1}^{N}b_{p,j}\Delta\varphi_{\ell-M+j},\\
+ b_{p,j}&=\frac{1}{\sqrt{\nc}}\sum_{k=j-M}^{M}\psi_p(k).
+\end{align}
+The second equality follows by writing each phase sample as the first
+sample plus a cumulative sum; the first sample cancels because $p\geq1$.
+The exact spectrum is therefore
+\begin{equation}\label{eq:mode}
+ \boxed{S_{z_p}(\nu)=\frac{\sigph^2}{\Rs}
+   \left|\sum_{j=1}^{N}b_{p,j}
+           \exp(\mathrm{j}2\pi\nu\Ts(j-M))\right|^2.}
+\end{equation}
+This expression is finite at DC and is numerically preferable to dividing
+a vanishing phase-filter response by $\sin^2(\pi\nu\Ts)$.
+
+For degree one,
+\begin{equation}
+ z_{\ell,1}=\frac{\sum_{k=-M}^{M}k\varphi_{\ell+k}}
+       {\sqrt{\nc\sum_{k=-M}^{M}k^2}}.
+\end{equation}
+Thus $z_{\ell,1}$ is a constant multiple of the local slope with respect
+to sample offset. It, the slope and the physical timing offset have identical
+PSD shapes, differing only by a constant scale. Higher modes do not:
+orthogonality gives $p$ vanishing moments of the phase filter, hence
+\begin{equation}\label{eq:lowfreq}
+ S_{z_p}(\nu)=O(\nu^{2p-2})\quad(\nu\longrightarrow0).
+\end{equation}
+The timing mode has nonzero DC; degree two has a quadratic zero and degree
+three has a quartic zero. This concerns the low-frequency limit, not a
+claim that the entire spectrum is a power law.
+
+The phase-offset experiment instead measures
+\begin{equation}
+ \varepsilon^\varphi_\ell=\varphi_\ell-
+       \frac{1}{\nc}\sum_{k=-M}^{M}\varphi_{\ell+k}.
+\end{equation}
+With $G(\nu)=\sin(\nc\pi\nu\Ts)/(\nc\sin(\pi\nu\Ts))$, a local
+helper for the symmetric averaging-filter response,
+\begin{equation}
+ S_{\varepsilon^\varphi}(\nu)=\frac{\sigph^2}{4\Rs}
+ \frac{|1-G(\nu)|^2}{\sin^2(\pi\nu\Ts)},\qquad
+ S_{\varepsilon^\varphi}(0)=0.
+\end{equation}
+It rises quadratically near DC. Even this phase residual and the timing
+coefficient do not share the same shape. The unwrapped window mean itself
+is still nonstationary; it must not be confused with this residual.
+
+\section{Exact PSD of the total modeled error power}
+For any of the paper's residual maps $\mathbf H$, write
+\begin{equation}\label{eq:quadratic}
+ \sigma^2_{\mathrm{EEPN},\ell}=
+ \boldsymbol{\Delta\varphi}_\ell^{\mathsf T}\mathbf A
+ \boldsymbol{\Delta\varphi}_\ell,\qquad
+ \mathbf A=\frac{\mathbf H^{\mathsf T}\mathbf H}{\nc}.
+\end{equation}
+Each increment vector has $N$ entries. Isserlis' formula for Gaussian
+fourth moments gives
+\begin{align}
+ \E\{\sigma^2_{\mathrm{EEPN},\ell}\}&=\sigph^2\tr(\mathbf A),\\
+ C(d)&=2\sigph^4\sum_{i=1}^{N-d}\sum_{j=1}^{N-d}
+          [\mathbf A]_{ij}[\mathbf A]_{i+d,j+d},\quad 0\leq d<N,\label{eq:cov}\\
+ C(d)&=0,\quad d\geq N,\qquad C(-d)=C(d).
+\end{align}
+Indeed, only the $N-d$ shared increments contribute at lag $d$; the
+Gaussian pairing internal to each separate quadratic form cancels when
+subtracting the square of the mean. Inserting this finite covariance
+sequence into \eqref{eq:psddef} gives the exact result
+\begin{equation}\label{eq:main}
+ \boxed{S_{\ep}(\nu)=\frac{1}{\Rs}
+ \left[C(0)+2\sum_{d=1}^{N-1}C(d)\cos(2\pi\nu d/\Rs)\right].}
+\end{equation}
+This is a finite trigonometric polynomial, not an approximate power law.
+It applies to total EEPN after ideal LO phase cancellation, to CPR, and to
+every polynomial compensation order by choosing the corresponding
+$\mathbf A$. Uncompensated $y-x$ includes ordinary LO phase rotation and
+does not isolate EEPN in the same way.
+
+\paragraph{Explicit total LO-PC covariance.}
+For the LO-PC residual $\varphi_{\ell+k}-\varphi_\ell$, define the local
+polynomial $\alpha(v)=v(v+1)(v^2+v+1)/6$. Then
+\begin{equation}\label{eq:lo}
+ C_{\mathrm{LO}}(d)=\frac{2\sigph^4}{\nc^2}
+ \begin{cases}
+ \alpha(M-d)+\alpha(M)-d^2(d^2-1)/12,&0\leq d\leq M,\\
+ (N-d)(N-d+1)^2(N-d+2)/12,&M\leq d<N,\\
+ 0,&d\geq N.
+ \end{cases}
+\end{equation}
+Both branches agree at $d=M$. Together with \eqref{eq:main}, this is an
+explicit closed finite-sum PSD of the total LO-PC model error power.
+Its mean is $\sigph^2(N^2+2N)/(4\nc)$.
+
+\paragraph{CPR covariance.}
+For compactness let $Q_1=\nc-d$ locally, for $0\leq d<N$. Then
+\begin{equation}
+ C_{\mathrm{CPR}}(d)=\frac{\sigph^4}{90\nc^4}Q_1(Q_1^2-1)
+ \left[Q_1(2Q_1^2+7)+12d(Q_1^2+1)+15d^2Q_1\right].
+\end{equation}
+Its mean is $\sigph^2(N^2+2N)/(6\nc)$; the covariance is zero for $d\geq N$.
+These are the existing exact autocovariances implemented in
+\texttt{calculate\_theoretical\_akf.m}; that function returns the raw
+autocorrelation, so its squared mean must be subtracted before transforming.
+
+\section{Higher-order residual power and its phase spectrum}
+After fitting degree $P$, use
+\begin{equation}
+ \mathbf H=\boldsymbol\Pi_P^\perp\mathbf D,\qquad
+ \sigma^{2,(P)}_{\mathrm{EEPN},\ell}
+ =\frac{\|\boldsymbol\Pi_P^\perp\boldsymbol\varphi_\ell\|^2}{\nc}
+ =\sum_{p=P+1}^{N}z_{\ell,p}^2.
+\end{equation}
+Consequently \eqref{eq:cov}--\eqref{eq:main} already give the PSD of all
+higher-order residual \emph{power}: choose $P=1$ to remove phase and timing,
+or a larger $P$ to study the remainder after further compensation.
+No truncation of the residual to only modes two and three is implied.
+For the particularly relevant $P=1$ case, the matrix is explicitly
+\begin{equation}
+ [\mathbf A_{\mathrm{AF}}^{(1)}]_{ij}
+ =\frac{\nc\min(i,j)-ij}{\nc^2}
+ -\frac{3i(\nc-i)j(\nc-j)}{\nc^2(\nc^2-1)},
+ \qquad i,j=1,\ldots,N.
+\end{equation}
+Its mean residual power is
+$\sigph^2(\nc^2-4)/(15\nc)$. This matrix with
+\eqref{eq:cov}--\eqref{eq:main} is an explicit finite-sum answer for the
+higher-order residual-power spectrum.
+
+There is also an exact pointwise energy decomposition
+\begin{equation}\label{eq:decomp}
+ \sigma^2_{\mathrm{EEPN},\ell,\mathrm{LO}}=
+   (\varepsilon^\varphi_\ell)^2+z_{\ell,1}^2+
+   \sigma^{2,(1)}_{\mathrm{EEPN},\ell}.
+\end{equation}
+The final LO scheme subscript is only the existing scheme label. This
+identity follows from orthogonal constant and linear projections. It does
+\emph{not} justify adding the three individual PSDs without cross-spectra:
+all components depend on overlapping sets of the same increments.
+
+For any real, zero-mean Gaussian stationary scalar process, introduce a
+local placeholder $z_\ell$. Gaussian fourth moments give
+\begin{equation}\label{eq:square}
+ \Cov(z_\ell^2,z_{\ell+d}^2)
+ =2\bigl(\E\{z_\ell z_{\ell+d}\}\bigr)^2,\qquad
+ S_{z^2}(\nu)=2\int_{-\Rs/2}^{\Rs/2}
+     S_z(\alpha)S_z(\nu-\alpha)\,\mathrm d\alpha.
+\end{equation}
+Here $\alpha$ is a local integration variable and $S_z$ is continued
+periodically with period $\Rs$. This is a periodic self-convolution,
+not a rescaling of the original PSD. In particular a mode with a DC zero
+has squared-amplitude PSD
+$S_{z^2}(0)=2\int_{-\Rs/2}^{\Rs/2} S_z(\alpha)^2\,\mathrm d\alpha>0$.
+For several modes, their energy covariance contains
+$2\sum_{p=P+1}^{N}\sum_{q=P+1}^{N}\bigl(\E\{z_{\ell,p}z_{\ell+d,q}\}\bigr)^2$,
+including off-diagonal terms. Polynomial orthogonality over the frequency
+window is not temporal stochastic independence.
+
+\paragraph{The residual phase field is yet another PSD.}
+Define $\varepsilon^{(P)}_{\ell,k}
+ =[\boldsymbol\Pi_P^\perp\boldsymbol\varphi_\ell]_{k+M+1}$.
+Projection of the temporal exponential vector gives
+\begin{align}\label{eq:field}
+ \frac{1}{\nc}\sum_{k=-M}^{M}S_{\varepsilon_k^{(P)}}(\nu)
+ =\frac{\sigph^2}{4\Rs\sin^2(\pi\nu\Ts)}
+ \left[1-\frac{1}{\nc}\sum_{p=0}^{P}
+ \left|\sum_{k=-M}^{M}\psi_p(k)
+      \exp(\mathrm{j}2\pi\nu\Ts k)\right|^2\right].
+\end{align}
+The limit at zero is taken continuously; it is $O(\nu^{2P})$ for $P<N$.
+For $P=N$ the residual is identically zero. This is an
+average of the temporal spectra of the residual \emph{phase} coordinates.
+It is neither their energy PSD \eqref{eq:main} nor the symbol-error PSD.
+The coefficient filters in \eqref{eq:mode} avoid cancellation near zero
+when computing the individual higher-order phase spectra.
+
+\section{From modeled power to observed squared symbol error}
+Under the explicitly conditional-independent TGN model,
+\begin{equation}
+ \varepsilon_\ell=n_\ell=\sqrt{\sigma^2_{\mathrm{EEPN},\ell}}\,z_\ell,
+ \qquad z_\ell\overset{\mathrm{i.i.d.}}{\sim}\mathcal{CN}(0,1),
+\end{equation}
+where $z_\ell$ is a local auxiliary innovation independent of the complete
+phase path. Since $\E\{|z_\ell|^2\}=1$ and $\E\{|z_\ell|^4\}=2$, conditioning on
+that path yields
+\begin{align}
+ \E\{\varepsilon_\ell\varepsilon_{\ell+d}^*\}
+   &=\E\{\sigma^2_{\mathrm{EEPN},\ell}\}\,\delta_{d0},\\
+ \Cov(v_\ell,v_{\ell+d})
+   &=C(d)+\E\{(\sigma^2_{\mathrm{EEPN},\ell})^2\}\,\delta_{d0}.
+\end{align}
+Therefore
+\begin{align}\label{eq:tgnerror}
+ \boxed{S_\varepsilon(\nu)=
+       \frac{\E\{\sigma^2_{\mathrm{EEPN},\ell}\}}{\Rs}},\\
+ \boxed{S_v(\nu)=S_{\ep}(\nu)+
+       \frac{\E\{(\sigma^2_{\mathrm{EEPN},\ell})^2\}}{\Rs}}.
+       \label{eq:tgnpower}
+\end{align}
+The second moment in the white floor is
+$C(0)+(\E\{\sigma^2_{\mathrm{EEPN},\ell}\})^2$. Thus a white complex
+error can have strongly coloured squared magnitude. Conversely, knowing
+the conditional variance alone does not prove that the complex error is
+white: the independent TGN innovations are essential.
+
+\paragraph{Limits for the physical channel.}
+The actual dispersive link shares transmitted symbols and phase samples
+between different output times. Even with independent data, the errors
+can therefore be conditionally correlated. Finite QAM fourth moments,
+pulse shaping, finite compensation filters and nonlinear phase effects
+can change both the white-floor prediction and the error PSD.
+Equations~\eqref{eq:tgnerror}--\eqref{eq:tgnpower} are exact for the stated
+TGN construction, not exact identities for the physical link. The script
+plots physical-link measurements separately so these assumptions are
+testable. A mean power or the scalar process $\sigma^2_{\mathrm{EEPN},\ell}$
+alone is insufficient to derive an exact waveform-error PSD.
+
+\paragraph{An exact conditional-kernel formula for the waveform model.}
+There is a more general route if the full, phase-dependent error kernel is
+known. In this paragraph let $G_{\ell,j}$ be the error response from source
+symbol $x_j$ to output $\ell$, so
+$\varepsilon_\ell=\sum_{j\in\mathbb Z}G_{\ell,j}x_j$.
+Assume that the symbols are independent of the kernel, i.i.d., zero mean,
+proper, and have unit variance. Define the local helpers
+\begin{align}
+ q_\ell&=\sum_{j\in\mathbb Z}|G_{\ell,j}|^2, &
+ \alpha_{\ell,d}&=\sum_{j\in\mathbb Z}G_{\ell+d,j}G_{\ell,j}^*,\\
+ \beta_{\ell,d}&=\sum_{j\in\mathbb Z}|G_{\ell,j}|^2|G_{\ell+d,j}|^2, &
+ \kappa_x&=\E\{|x_j|^4\}-2.
+\end{align}
+Conditional second and fourth moments then give the exact identities
+\begin{align}
+ \E\{\varepsilon_{\ell+d}\varepsilon_\ell^*\}&=\E\{\alpha_{\ell,d}\},\\
+ \Cov(v_\ell,v_{\ell+d})&=\Cov(q_\ell,q_{\ell+d})
+       +\E\{|\alpha_{\ell,d}|^2\}+\kappa_x\E\{\beta_{\ell,d}\}.
+\end{align}
+For stationary statistics, Fourier transforming these lag sequences gives
+the corresponding exact temporal spectra. The last term vanishes for
+Gaussian source symbols but not for QAM; for uniform, unit-power 16QAM,
+$\kappa_x=-0.68$. These formulas show exactly which additional kernel
+correlations are missing from a conditional-power-only model. Genie-aided
+phase compensation in the experiment is linear in the data conditional
+on the phase path, so this formulation applies to it. Data-dependent
+receiver estimators require additional care because their kernel need
+not be independent of the symbols. The present experiment estimates the
+physical spectra directly rather than constructing these large kernels.
+
+\paragraph{Averaging changes the spectrum.}
+If observed power is averaged over $B$ consecutive symbols, its centred PSD
+is multiplied by
+\begin{equation}
+ \left|\frac{1}{B}\sum_{r=0}^{B-1}
+          \exp(-\mathrm{j}2\pi\nu\Ts r)\right|^2.
+\end{equation}
+The comparison therefore uses raw $|y-x|^2$, not moving error-power
+estimates. A smoothed power trace could otherwise appear to share a
+low-pass shape simply because of the averaging filter.
+
+\section{Numerical experiment and interpretation}
+Run \texttt{experiments/compare\_error\_and\_higher\_order\_PSD.m}.
+The script compares the linear phase residual and timing/higher modes,
+their squared amplitudes, and LO-PC/CPR/polynomial residual power. It uses
+the existing physical link for $y-x$ and its raw squared magnitude, plus
+an independent TGN realization for a controlled check of
+\eqref{eq:tgnerror}--\eqref{eq:tgnpower}. Physical-link agreement is evidence
+for the approximation, not a test of the exact finite-window algebra.
+
+Welch estimates use explicit symbol rate, two-sided spectra and a
+CD-memory-dependent window. Frequency resolution and the number of
+independent phase paths both matter: zero padding interpolates a spectrum
+but does not resolve a lobe. Spectral-area checks use the full Nyquist
+interval; a zoom into the CD scale omits much of a white floor's area.
+The numerical output records means, variances and integrated PSDs.
+
+The common characteristic time scale is the CD memory. That common scale
+does not make the spectra identical: the phase filters have different
+zeros, squared processes involve self- and cross-convolutions, and a
+measured symbol-error power can contain an additional broad component.
+
+\paragraph{Recorded terrestrial run.}
+The accompanying saved run uses $\Rs=130$~GBd, $\Delta\nu=115$~kHz,
+$\nc=7309$, four independent phase realizations of two million symbols,
+and one physical-chain realization including $P=3$ compensation. The
+Welch segment has $219270$ samples with a Kaiser(12) window and 50\%
+overlap. The exact model covariance agrees with a separate small dense
+matrix calculation to relative error below $9\times10^{-14}$; its PSD
+integral agrees with $C(0)$ to below $7\times10^{-16}$.
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+Scheme & Model mean vs. theory & Physical mean vs. same phase model\\
+\midrule
+LO-PC & $+2.91\%$ & $-0.77\%$\\
+CPR ($P=0$) & $+4.14\%$ & $-0.82\%$\\
+TR ($P=1$) & $+0.61\%$ & $+0.69\%$\\
+Residual ($P=3$) & $-0.92\%$ & $+1.84\%$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The physical complex-error spectra are visibly coloured, unlike the iid
+TGN prediction. The low-frequency squared-error spectra follow the
+phase-model structure much more closely. Four phase realizations and one
+physical realization are a validation run, not a high-confidence
+statistical characterization. One squared degree-two mode in one run has
+a Welch-integral versus unweighted-record-variance difference of 20.94\%;
+the other rows are below 20\%. Welch segment/window weighting and finite
+sampling cause this comparison to differ from an exact Parseval identity.
+The deterministic spectral normalization checks above are separate.
+
+\appendix
+\section{If higher order means the nonlinear phase exponential}
+This is a different question from polynomial degree. A useful exact
+Gaussian extension can nevertheless be derived for a frozen Nyquist
+all-pass phase field. In this appendix only, let
+\begin{equation}
+ q_\ell=\frac{2}{\nc}\sum_{k=-M}^{M}
+          [1-\cos(\varepsilon^{(P)}_{\ell,k})]
+\end{equation}
+be the conditional band-averaged squared transfer-function error.
+It retains all orders of the phase exponential. Set the local helpers
+$\alpha_i=\E\{(\varepsilon^{(P)}_{\ell,i-M-1})^2\}$ and
+$\kappa_{ij}(d)=\E\{\varepsilon^{(P)}_{\ell,i-M-1}
+\varepsilon^{(P)}_{\ell+d,j-M-1}\}$, with $i,j=1,\ldots,\nc$.
+The Gaussian characteristic function and the cosine product identity give
+\begin{align}
+ \E\{q_\ell\}&=\frac{2}{\nc}\sum_{i=1}^{\nc}
+                           (1-\exp(-\alpha_i/2)),\\
+ \Cov(q_\ell,q_{\ell+d})&=\frac{4}{\nc^2}
+       \sum_{i=1}^{\nc}\sum_{j=1}^{\nc}
+       \exp[-(\alpha_i+\alpha_j)/2]
+                  [\cosh(\kappa_{ij}(d))-1].
+\end{align}
+The covariance again vanishes for $|d|\geq N$, so the finite cosine sum
+\eqref{eq:main}, with this covariance, gives its PSD. Expanding
+$\cosh(\kappa)-1=\kappa^2/2+O(\kappa^4)$ and the exponential prefactor
+recovers the quadratic-model covariance at leading order. This result
+does not identify $q_\ell$ with one measured QAM squared error; it is an
+exact conditional-energy result within the specified all-pass model.
+The default experiment validates the small-phase quadratic model and does
+not evaluate this dense nonlinear extension at the terrestrial window size.
+
+\begin{thebibliography}{9}
+\bibitem{balducci} G. Balducci et al., ``Modeling the Impact of
+Equalization-Enhanced Phase Noise on DSP in Optical Coherent Receivers,''
+\emph{Journal of Lightwave Technology}, vol.~43, no.~23, pp.~10497--10502,
+2025. \href{https://doi.org/10.1109/JLT.2025.3612988}{doi:10.1109/JLT.2025.3612988}.
+\bibitem{project} Project sources: \texttt{Tex\_Code/notation.tex},
+\texttt{Code/calculate\_theoretical\_akf.m}, and
+\texttt{Code/Derivations/akf\_derivations.tex}.
+\end{thebibliography}
+\end{document}

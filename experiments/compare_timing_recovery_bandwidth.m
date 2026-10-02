@@ -57,30 +57,25 @@
 %   CPR boundary cases even though both are computing the same quantity
 %   in expectation; pooling over M replications removes that gap.
 %
-%   Reference parameters match compare_compensation_schemes.m /
-%   compare_CPR_modes.m (ECOC26 system model, Tex_Code/tex_files/
-%   02_system_model.tex). Note compare_timing_recovery_modes.m itself
-%   uses a different, inconsistent fiber_length/snr -- not followed here.
+%   System parameters come from configs/system_config.m, as in
+%   compare_compensation_schemes.m / compare_CPR_modes.m (default
+%   'Terrestrial', noise-free).
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
+
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
 %% Parameters
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
-
 cfg.mod_order = 16;                         % Modulation format
 cfg.oversampling_factor = 2;                % Oversampling factor
 
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 2e5;         % Number of modulation symbols per replication
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.CPR_window_length = 500;                % Data-aided CPR averaging window (used internally by 'blind' TR submodes)
 cfg.CPR_mode = 'phase_based';               % CPR-only reference: genie CD-memory-window average, matching
@@ -89,20 +84,20 @@ cfg.CPR_mode = 'phase_based';               % CPR-only reference: genie CD-memor
 % the CPR eigenvalue theory assumes -- 'data_aided' instead uses the
 % unrelated, much shorter cfg.CPR_window_length and would compare the
 % wrong thing against the theory here).
-cfg.CPR_BPS_num_test_phases = 32;
+cfg.CPR_BPS_num_test_phases = 8;
 cfg.block_length_SNR_evaluation = 500;      % Moving-variance window for error-power estimation
 
-cfg.compensation_filter_taps = 60;          % One-sided FIR taps for the block FDPE filter (see timing_recovery.m)
+cfg.compensation_filter_taps = 20;          % One-sided FIR taps for the block FDPE filter (see timing_recovery.m)
 cfg.compensation_block_length = 1000;       % Block length for the overlap-add FDPE filter
-cfg.compensation_block_overlap = 0.95;      % Block overlap ratio for the overlap-add FDPE filter
+cfg.compensation_block_overlap = 0.5;      % Block overlap ratio for the overlap-add FDPE filter
 
 cfg.timing_recovery_akf_length = 30;                          % 'xcorr_fft' one-sided lags (see compare_timing_recovery_modes.m)
 cfg.timing_recovery_blind_symbolsync_damping_factor = 0.907;  % comm.SymbolSynchronizer DampingFactor
-cfg.timing_recovery_blind_bps_num_test_phases = 128;          % BPS trial angles feeding blind/symbolsync & blind/xcorr's a0
+cfg.timing_recovery_blind_bps_num_test_phases = 8;          % BPS trial angles feeding blind/symbolsync & blind/xcorr's a0
 cfg.timing_recovery_blind_xcorr_akf_length = 15;              % 'blind'/'xcorr' one-sided lags
 
 cfg = init_parameter(cfg);
-cfg.discard_symbols_analysis = 2*cfg.CD_memory;
+cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);   % >= one filter block (the overlap-add filter leaves the first/last block half empty; matters for N_CD < 500, e.g. 'ZR')
 cfg.timing_recovery_blind_symbolsync_scale = 0.54*2*pi/cfg.CD_memory;  % see timing_recovery.m
 
 fprintf('CD_memory = %d symbols, discard_symbols_analysis = %d symbols\n', ...
@@ -146,9 +141,12 @@ total_raw_offset = (2*pi^2/3) * sum(Phi_a1_raw) * df;
 calibration_scale = (mean_theory_CPR - mean_theory_TR) / total_raw_offset;
 Phi_a1 = Phi_a1_raw * calibration_scale;
 
-f_c_values = logspace(5, 8, 15);   % Hz; brackets the transition between
-% the CPR-only floor and full-TR+CPR ceiling for this cfg (verified: flat
-% at the floor by 1e5, flat at the ceiling by 1e8). The FFT frequency
+f_c_ref = cfg.symbol_rate/cfg.CD_memory;   % Hz; the transition of the slope estimator scales with R/N_CD
+f_c_values = f_c_ref*logspace(-2.2, 0.8, 15);   % Hz; brackets the transition between
+% the CPR-only floor and full-TR+CPR ceiling (verified for the former
+% 2850 km reference, R/N_CD = 14.7 MHz: flat at the floor by 1e5 Hz = 0.007
+% R/N_CD, flat at the ceiling by 1e8 Hz = 6.8 R/N_CD; the grid is now defined
+% relative to R/N_CD so that it follows the system config). The FFT frequency
 % resolution is symbol_rate/N (~650 kHz at cfg.num_transmission_symbols =
 % 2e5), so f_c values closer together than that are indistinguishable.
 
@@ -178,8 +176,9 @@ loop_bw_values = logspace(-4, -2.5, 8);            % blind/symbolsync Normalized
 % symbolsync_scale is only empirically calibrated for that one
 % (loop_bandwidth, damping_factor) pair (see timing_recovery.m), and
 % produces nonsensical (even negative-dB) results far outside this range.
-xcorr_block_lengths = round(logspace(2, 4, 8));    % xcorr_fft block length (symbols)
-blind_xcorr_block_lengths = round(logspace(2, 4, 8)); % blind/xcorr block length (symbols)
+block_length_max = max(1e4, 1.1*cfg.CD_memory);    % 1e4 symbols, extended if the CD memory is longer
+xcorr_block_lengths = round(logspace(2, log10(block_length_max), 8));    % xcorr_fft block length (symbols)
+blind_xcorr_block_lengths = round(logspace(2, log10(block_length_max), 8)); % blind/xcorr block length (symbols)
 
 modes = [ ...
     arrayfun(@(f) {'brickwall', f}, f_c_values, 'UniformOutput', false), ...

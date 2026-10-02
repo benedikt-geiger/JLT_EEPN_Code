@@ -21,7 +21,8 @@
 %   not to Code/experiments/*.m -- the small timing-error-to-tau conversion
 %   it uses is reimplemented locally below instead).
 %
-%   Deliberate deviations from the ECOC26 reference parametrization (see
+%   Deliberate deviations from the reference parametrization of the other
+%   experiments (system parameters from configs/system_config.m; see
 %   compare_CPR_modes.m/compare_timing_recovery_modes.m), for this script
 %   only, to give the synchronizers a fair chance of actually working:
 %     - cfg.RRC_roll_off = 0.25 instead of 0.01: the non-data-aided TEDs
@@ -61,15 +62,15 @@
 %   time). See the local functions at the end of this file.
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
 
 rng(2);
 
-%% Parameters (deviates from the ECOC26 reference set -- see header)
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
+%% Parameters (deviates from the reference set of the other experiments -- see header)
 cfg.mod_order = 16;                         % Modulation format
 
 cfg.oversampling_factor = 4;                % DEVIATION (reference: 2) -- finer timing resolution for the TEDs
@@ -77,11 +78,7 @@ cfg.oversampling_factor = 4;                % DEVIATION (reference: 2) -- finer 
 cfg.RRC_roll_off = 0.25;                    % DEVIATION (reference: 0.01) -- excess bandwidth for non-data-aided TEDs
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 2e5;         % Number of modulation symbols
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.CPR_window_length = 500;                % Averaging window for CPR 'data_aided' (precorrection + final cleanup)
 cfg.block_length_SNR_evaluation = 500;      % Moving-variance window for error-power estimation

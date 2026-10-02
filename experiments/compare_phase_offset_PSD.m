@@ -4,8 +4,8 @@
 %Impact of Equalization-Enhanced Phase Noise on DSP in Optical Coherent
 %Receivers", JLT 2025 (KnowledgeDataBase/Paper/Balduci_jlt.pdf).
 %
-%   Reference parameters follow the ECOC26 system model, identical to
-%   ../compare_compensation_schemes.m ("Konventionelles Setup").
+%   System parameters come from configs/system_config.m, identical to
+%   compare_compensation_schemes.m (default 'Terrestrial', noise-free).
 %
 %   The paper's theta_k (Eq. 5) is the "EEPN-induced carrier phase noise"
 %   -- a boxcar moving average of the LO phase noise phi over a window of
@@ -44,28 +44,24 @@
 %   signal would have required.
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
 
 rng(1);
 
-%% Parameters ("Konventionelles Setup", see ../compare_compensation_schemes.m)
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
+%% Parameters (same as compare_compensation_schemes.m)
 cfg.mod_order = 16;                         % Modulation format
 cfg.oversampling_factor = 2;                % Oversampling factor
 
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 2e6;         % Number of modulation symbols (raised vs. the 2e5
 % default in compare_compensation_schemes.m for adequate PSD frequency
 % resolution/averaging; start smaller for a fast sanity run if needed).
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.CPR_mode = 'phase_based';               % overwritten per case below
 cfg.CPR_window_length = 500;                % Averaging window for CPR_mode = 'data_aided', in symbols

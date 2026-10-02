@@ -34,24 +34,20 @@
 %   the empirical "Model" band is actually tracking the true distribution.
 
 clear; close all;
-addpath('..');
+addpath('..'); addpath('../configs');
+
+%% System configuration
+system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
+cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
 
 %% Parameters (identical to compare_timing_recovery_modes.m, except num_transmission_symbols)
-cfg.symbol_rate = 130e9;                    % Symbol rate in Baud
-cfg.linewidth = 115e3;                      % LO linewidth in Hz
-cfg.fiber_length = 2850;                    % Fiber length in km
-
 cfg.mod_order = 16;                         % Modulation format
 cfg.oversampling_factor = 2;                % Oversampling factor
 
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.snr = 1300;                             % SNR in dB (effectively noise-free; isolates EEPN)
-
 cfg.num_transmission_symbols = 5e5;         % Number of modulation symbols per replication
-
-cfg.D_cd = 23e-12/(1e-9);                   % Chromatic dispersion parameter in s/(km*m)
 
 cfg.CPR_window_length = 500;                % Data-aided/blind CPR averaging window (order-0 stage)
 cfg.CPR_BPS_num_test_phases = 32;           % Trial angles for blind_phase_search.m (CPR's 'blind' mode)
@@ -77,7 +73,7 @@ cfg.timing_recovery_blind_xcorr_akf_length = 15;        % One-sided lags for bli
 cfg.timing_recovery_blind_xcorr_block_length = 450;     % Block length for blind/xcorr's own cross-correlation.
 
 cfg = init_parameter(cfg);
-cfg.discard_symbols_analysis = 2*cfg.CD_memory;
+cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);   % >= one filter block (the overlap-add filter leaves the first/last block half empty; matters for N_CD < 500, e.g. 'ZR')
 % Empirically calibrated (see timing_recovery.m); recalibrate if the loop
 % parameters above or the TED change.
 cfg.timing_recovery_blind_symbolsync_scale = 0.54*2*pi/cfg.CD_memory;
