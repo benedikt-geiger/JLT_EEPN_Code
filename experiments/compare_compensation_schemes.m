@@ -31,7 +31,7 @@ cfg.oversampling_factor = 2;                % Oversampling factor
 cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
 cfg.RRC_span = 200;                         % RRC span in symbols
 
-cfg.num_transmission_symbols = 2e5;         % Number of modulation symbols
+cfg.num_transmission_symbols = 1e6;         % Number of modulation symbols
 
 cfg.CPR_window_length = 500;                % Averaging/block window for CPR, in symbols (all modes)
 cfg.CPR_mode = 'data_aided';                % 'phase_based' | 'data_aided' | 'blind', see CPR.m

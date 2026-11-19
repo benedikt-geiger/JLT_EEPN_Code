@@ -1,0 +1,412 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[ngerman]{babel}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\newcommand{\Ncd}{N_{\mathrm{CD}}}
+\newcommand{\sph}{\sigma^2_{\mathrm{ph}}}
+\newcommand{\sE}[1]{\sigma^2_{\mathrm{EEPN},#1}}
+\newcommand{\sEq}[1]{\sigma^4_{\mathrm{EEPN},#1}}
+\newcommand{\sEo}[1]{\sigma_{\mathrm{EEPN},#1}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\cond}{\,|\,\varphi}
+\newcommand{\jj}{\mathrm{j}}
+\newcommand{\dl}{\Delta\ell}
+\newcommand{\Fbar}{\bar F}
+\DeclareRobustCommand{\_}{\textunderscore\allowbreak}
+\setlength{\emergencystretch}{3em}
+\numberwithin{equation}{section}
+
+\title{Verteilung der Fehlerleistung pro Symbol:\\
+gaußsche Symbole exakt, QAM über den Datenfaktor}
+\author{Begleitdokument zu \texttt{Code/Derivations/prod\_test.m}, \texttt{z\_dist.m}\\
+und \texttt{beff\_white.m}; baut auf \texttt{white\_component\_derivation.pdf} auf}
+\date{15.11.2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Die generalisierte Chi-Quadrat-Verteilung mit den Eigenwerten $\lambda_i$ beschreibt die Störleistung
+$\sE{\ell}$, nicht die Fehlerleistung $|e_\ell|^2$ eines einzelnen Symbols. Für gaußsche Symbole folgt die
+Verteilung von $|e_\ell|^2$ in drei Schritten: Bei fester Phase ist $e_\ell$ gaußsch, die Verteilung hängt
+nur über $\sE{\ell}$ von der Phase ab, und die Marginalisierung über $\sE{\ell}$ gibt die Dichte von
+$|e_\ell|^2$ allein aus den $\lambda_i$. Für QAM scheitert der zweite Schritt; dort zerlegen wir
+$|e_\ell|^2$ exakt in $\sE{\ell}$ mal einen Datenfaktor $Z_\ell$ und nähern $Z_\ell$ als unabhängig. In jeder
+Zeile steht höchstens eine Umformung.
+\end{abstract}
+
+\section{Was ist was}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.67\textwidth}@{}}
+\toprule
+Symbol & Bedeutung\\
+\midrule
+$\sE{\ell}$, $\lambda_i$ & Störleistung und Eigenwerte (Paper, Sec.~VI)\\
+$f_{\sigma^2}$ & Dichte von $\sE{\ell}$: generalisierte Chi-Quadrat-Dichte (lokal)\\
+$e_\ell=y_\ell-x_\ell$, $G_\ell(q)$ & Fehler und Gewicht des Symbols $x_{\ell-q}$ (Begleitdokument, Abschn.~3)\\
+$w_\ell$, $J(\dl)$, $R(\dl)$, $C(0)$ & weißer Anteil, seine AKF, AKF und Varianz von $\sE{\ell}$ (Begleitdokument, Paper)\\
+$c_\ell(\dl)$ & Korrelation von $e_\ell$ und $e_{\ell+\dl}$ bei fester Phase (lokal, Abschn.~\ref{sec:nachbarn})\\
+$u_\ell(q)$, $Z_\ell$ & Form von $G_\ell$ mit Norm eins und Datenfaktor $|e_\ell|^2/\sE{\ell}$ (lokal, Abschn.~\ref{sec:qam})\\
+$\Fbar_X(t)=\Pr\{X>t\}$ & CCDF einer Zufallsgröße $X$ (lokal)\\
+$\kappa_x=\E\{|x_\ell|^4\}$ & viertes Moment der Konstellation: QPSK $1$, 16QAM $1.32$, gaußsch $2$\\
+$\chi^2_n$ & Chi-Quadrat mit $n$ (nicht notwendig ganzzahligen) Freiheitsgraden (\texttt{notation.tex})\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Ausgangspunkt}
+\label{sec:start}
+
+\paragraph{Annahmen.} (A1) Die Symbole $x_\ell$ sind i.i.d.\ mit $\E\{x_\ell\}=0$, $\E\{|x_\ell|^2\}=1$,
+$\E\{x_\ell^2\}=0$ und $\E\{|x_\ell|^4\}=\kappa_x$. (A2) Die Daten sind unabhängig von der LO-Phase.
+
+\paragraph{Aus dem Begleitdokument.} Der Fehler ist eine Faltung der Symbole mit dem Gewicht $G_\ell(q)$,
+und sein Datenmittel ist die Störleistung:
+\begin{align}
+e_\ell&=\jj\sum_qx_{\ell-q}\,G_\ell(q),
+\label{eq:conv}\\
+\sE{\ell}&=\sum_q|G_\ell(q)|^2=\E\{|e_\ell|^2\cond\}.
+\label{eq:parseval}
+\end{align}
+\paragraph{Aus dem Paper.} Die Störleistung ist eine quadratische Form in den Phaseninkrementen:
+\begin{equation}
+\sE{\ell}=\sph\sum_{i=1}^{N}\lambda_i\,\chi^2_{1,i}.
+\label{eq:genchi2}
+\end{equation}
+Ihre Dichte $f_{\sigma^2}$ folgt z.\,B.\ numerisch aus der charakteristischen Funktion
+$\prod_i(1-2\jj\omega\sph\lambda_i)^{-1/2}$.
+
+\paragraph{Frage.} Nach~\eqref{eq:parseval} ist $\sE{\ell}$ das \emph{Mittel} von $|e_\ell|^2$ über die
+Daten. \eqref{eq:genchi2} beschreibt daher nicht $|e_\ell|^2$ selbst; darin fehlt die Zufälligkeit der Daten.
+Ziel ist die Verteilung von $|e_\ell|^2$.
+
+\section{Gaußsche Symbole: drei Schritte}
+\label{sec:gauss}
+
+\paragraph{Annahme (G).} $x_\ell\sim\mathcal{CN}(0,1)$ i.i.d. Damit gilt (A1) mit $\kappa_x=2$.
+
+\subsection{Schritt 1: Bei fester Phase ist der Fehler gaußsch}
+
+Bei fester Phase sind die Gewichte $\jj G_\ell(q)$ in~\eqref{eq:conv} deterministisch. $e_\ell$ ist dann eine
+Linearkombination unabhängiger komplex gaußscher Größen und damit komplex gaußsch. Sein Mittel ist
+null, seine Varianz nach~\eqref{eq:parseval} gleich $\sE{\ell}$. Die Pseudovarianz verschwindet:
+\begin{align}
+\E\{e_\ell^2\cond\}&\overset{(a)}{=}\E\Big\{\Big(\jj\sum_qx_{\ell-q}G_\ell(q)\Big)\Big(\jj\sum_{q'}x_{\ell-q'}G_\ell(q')\Big)\Big\}\\
+&\overset{(b)}{=}-\sum_q\sum_{q'}\E\{x_{\ell-q}\,x_{\ell-q'}\}\,G_\ell(q)\,G_\ell(q')\\
+&\overset{(c)}{=}0.
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:conv}; (b) aus $\jj^2=-1$ und der Linearität des Mittels; (c) aus
+$\E\{x_{\ell-q}x_{\ell-q'}\}=\E\{x\}^2=0$ für $q\neq q'$ und $\E\{x^2\}=0$ für $q=q'$. Also
+\begin{equation}
+\boxed{\;e_\ell\,|\,\varphi\ \sim\ \mathcal{CN}\big(0,\sE{\ell}\big).\;}
+\label{eq:step1}
+\end{equation}
+
+\subsection{Schritt 2: Auf die Leistung bedingen}
+
+Die Verteilung~\eqref{eq:step1} hängt von der Phase nur über $\sE{\ell}$ ab. Für eine beliebige Menge
+$\mathcal{A}$ der komplexen Ebene gilt daher
+\begin{align}
+\Pr\{e_\ell\in\mathcal{A}\,|\,\sE{\ell}\}&\overset{(a)}{=}\E\big\{\Pr\{e_\ell\in\mathcal{A}\cond\}\,\big|\,\sE{\ell}\big\}\\
+&\overset{(b)}{=}\E\big\{\mathcal{CN}_{\sE{\ell}}(\mathcal{A})\,\big|\,\sE{\ell}\big\}\\
+&\overset{(c)}{=}\mathcal{CN}_{\sE{\ell}}(\mathcal{A}).
+\end{align}
+Dabei folgt (a) aus dem Satz vom iterierten Erwartungswert, da $\sE{\ell}$ eine Funktion der Phase ist;
+(b) aus~\eqref{eq:step1}, mit $\mathcal{CN}_s(\mathcal{A})$ der Wahrscheinlichkeit von $\mathcal{A}$ unter
+$\mathcal{CN}(0,s)$; (c) daraus, dass der Ausdruck bei gegebenem $\sE{\ell}$ deterministisch ist. Also
+\begin{equation}
+\boxed{\;e_\ell\,|\,\sE{\ell}\ \sim\ \mathcal{CN}\big(0,\sE{\ell}\big).\;}
+\label{eq:step2}
+\end{equation}
+
+\paragraph{Fehlerleistung bei gegebener Leistung.}
+\begin{align}
+\frac{e_\ell}{\sEo{\ell}}\,\Big|\,\sE{\ell}&\overset{(a)}{\sim}\mathcal{CN}(0,1)\\
+\Big|\frac{e_\ell}{\sEo{\ell}}\Big|^2\,\Big|\,\sE{\ell}&\overset{(b)}{\sim}\tfrac12\chi^2_2\\
+&\overset{(c)}{=}\mathrm{Exp}(1).
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:step2} durch Skalieren; (b) daraus, dass Real- und Imaginärteil
+unabhängig $\mathcal{N}(0,\frac12)$ sind; (c) aus der Dichte von $\chi^2_2$. Für $|e_\ell|^2=\sE{\ell}\cdot
+|e_\ell/\sEo{\ell}|^2$ gibt das bei gegebener Leistung $s$ die Dichte
+\begin{equation}
+f_{|e_\ell|^2\,|\,\sigma^2}(z\,|\,s)=\frac1s\,e^{-z/s},\qquad z\geq0.
+\label{eq:condexp}
+\end{equation}
+
+\subsection{Schritt 3: Über die Störleistung marginalisieren}
+
+\begin{align}
+f_{|e_\ell|^2}(z)&\overset{(a)}{=}\int_0^\infty f_{\sigma^2}(s)\,f_{|e_\ell|^2\,|\,\sigma^2}(z\,|\,s)\,\mathrm{d}s\\
+&\overset{(b)}{=}\int_0^\infty f_{\sigma^2}(s)\,\frac1s\,e^{-z/s}\,\mathrm{d}s.
+\label{eq:dens_gauss}
+\end{align}
+Dabei folgt (a) aus dem Satz von der totalen Wahrscheinlichkeit; (b) aus~\eqref{eq:condexp}. Die CCDF folgt
+ebenso aus $\Pr\{|e_\ell|^2>t\,|\,\sE{\ell}=s\}=e^{-t/s}$:
+\begin{equation}
+\boxed{\;\Pr\{|e_\ell|^2>t\}=\int_0^\infty f_{\sigma^2}(s)\,e^{-t/s}\,\mathrm{d}s=\E\big\{e^{-t/\sE{\ell}}\big\}.\;}
+\label{eq:ccdf_gauss}
+\end{equation}
+Die Verteilung von $|e_\ell|^2$ hängt also nur von den $\lambda_i$ ab. Sie ist eine Mischung von
+Exponentialverteilungen, deren Mittel nach~\eqref{eq:genchi2} verteilt ist.
+
+\subsection{Momente}
+
+\begin{align}
+\E\{|e_\ell|^4\}&\overset{(a)}{=}\E\big\{\E\{|e_\ell|^4\,|\,\sE{\ell}\}\big\}\\
+&\overset{(b)}{=}\E\{2\,\sEq{\ell}\}\\
+&\overset{(c)}{=}2R(0).
+\label{eq:m4}
+\end{align}
+Dabei folgt (a) aus dem Satz vom iterierten Erwartungswert; (b) aus~\eqref{eq:condexp}, da das zweite
+Moment von $\mathrm{Exp}$ mit Mittel $s$ gleich $2s^2$ ist; (c) aus $R(0)=\E\{\sEq{\ell}\}$. Damit
+\begin{align}
+\Var\{|e_\ell|^2\}&\overset{(d)}{=}2R(0)-\E\{\sE{\ell}\}^2\\
+&\overset{(e)}{=}R(0)+C(0),
+\end{align}
+mit (d) aus~\eqref{eq:m4} und $\E\{|e_\ell|^2\}=\E\{\sE{\ell}\}$; (e) aus $C(0)=R(0)-\E\{\sE{\ell}\}^2$. Für
+den weißen Anteil $w_\ell=|e_\ell|^2-\sE{\ell}$:
+\begin{align}
+J(0)=\E\{w_\ell^2\}&\overset{(f)}{=}\E\big\{\Var\{|e_\ell|^2\,|\,\sE{\ell}\}\big\}\\
+&\overset{(g)}{=}\E\{\sEq{\ell}\}\\
+&\overset{(h)}{=}R(0).
+\label{eq:J0gauss}
+\end{align}
+Dabei folgt (f) aus dem Satz vom iterierten Erwartungswert und $\E\{|e_\ell|^2\,|\,\sE{\ell}\}=\sE{\ell}$; (g)
+aus~\eqref{eq:condexp}, da die Varianz von $\mathrm{Exp}$ mit Mittel $s$ gleich $s^2$ ist; (h) aus der
+Definition von $R(0)$. Das ist die allgemeine Formel $J(0)=R(0)+(\kappa_x-2)\E\{\sum_q|G_\ell(q)|^4\}$ des
+Begleitdokuments mit $\kappa_x=2$.
+
+\subsection{Was nicht vereinfacht wird: benachbarte Fehler}
+\label{sec:nachbarn}
+
+Die drei Schritte gelten für ein einzelnes Symbol. Der Fehler bei $\ell+\dl$ läuft über dieselben Symbole
+(Begleitdokument, Gl.~(7.8)): $e_{\ell+\dl}=\jj\sum_qx_{\ell-q}\,G_{\ell+\dl}(q+\dl)$. Die Korrelation der
+beiden Fehler:
+\begin{align}
+c_\ell(\dl)&:=\E\{e_\ell\,e^*_{\ell+\dl}\cond\}\\
+&\overset{(a)}{=}\sum_q\sum_{q'}\E\{x_{\ell-q}\,x^*_{\ell-q'}\}\,G_\ell(q)\,G^*_{\ell+\dl}(q'+\dl)\\
+&\overset{(b)}{=}\sum_qG_\ell(q)\,G^*_{\ell+\dl}(q+\dl).
+\label{eq:cdef}
+\end{align}
+Dabei folgt (a) aus beiden Faltungen, $\jj\cdot(-\jj)=1$ und der Linearität; (b) aus
+$\E\{x_{\ell-q}x^*_{\ell-q'}\}=\delta_{qq'}$. $c_\ell(\dl)$ hängt von der ganzen Form von $G_\ell$ ab, nicht nur
+von $\sE{\ell}$; Schritt~2 lässt sich auf mehrere Symbole daher nicht übertragen. Bei fester Phase sind
+$e_\ell$ und $e_{\ell+\dl}$ gemeinsam komplex gaußsch und zirkulär. Der Satz von Isserlis gibt
+\begin{align}
+\E\{|e_\ell|^2|e_{\ell+\dl}|^2\cond\}&\overset{(c)}{=}\sE{\ell}\,\sE{\ell+\dl}+|c_\ell(\dl)|^2+|\E\{e_\ell e_{\ell+\dl}\cond\}|^2\\
+&\overset{(d)}{=}\sE{\ell}\,\sE{\ell+\dl}+|c_\ell(\dl)|^2,
+\end{align}
+mit (c) aus Isserlis für komplexe Gaußgrößen und (d) aus der Zirkularität. Mit Gl.~(7.12) des
+Begleitdokuments, $\E\{w_\ell w_{\ell+\dl}\cond\}=\E\{|e_\ell|^2|e_{\ell+\dl}|^2\cond\}-\sE{\ell}\sE{\ell+\dl}$,
+folgt
+\begin{equation}
+\boxed{\;J(\dl)=\E\big\{|c_\ell(\dl)|^2\big\}.\;}
+\label{eq:Jgauss}
+\end{equation}
+Benachbarte Fehler teilen Symbole; $c_\ell(\dl)$ ist deshalb auch bei gaußschen Symbolen ungleich null.
+Für $\dl=0$ ist $c_\ell(0)=\sE{\ell}$, und~\eqref{eq:Jgauss} wird zu~\eqref{eq:J0gauss}. Werte (Modell, Lags
+bis $40$, \texttt{beff\_white.m}):
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+& $J(1)/R(0)$ & $J(2)/R(0)$ & $\sum_{\dl}J(\dl)/R(0)$\\
+\midrule
+LO-PC & $0.39$ & $0.13$ & $2.4$\\
+CPR & $0.20$ & $0.11$ & $2.0$\\
+TR ($P=1$) & $0.08$ & $0.12$ & $2.25$\\
+unabhängige Fehler über $\ell$ & $0$ & $0$ & $1$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Unabhängige Fehler über $\ell$ sind also eine \emph{zusätzliche} Annahme, die aus (G) nicht folgt.
+
+\section{QAM: Zerlegung in Störleistung und Datenfaktor}
+\label{sec:qam}
+
+\paragraph{Warum Schritt 2 scheitert.} Für QAM ist $e_\ell$ bei fester Phase nicht gaußsch, und seine
+Verteilung hängt von der Form von $G_\ell$ ab, nicht nur von $\sE{\ell}$. Ein Extremfall: Trägt ein einziger
+Nachbar $q_0$ das ganze Gewicht, ist $|e_\ell|^2=\sE{\ell}\,|x_{\ell-q_0}|^2$. Bei QPSK schwankt das gar nicht,
+bei 16QAM nimmt $|x|^2$ die Werte $0.2$, $1$ und $1.8$ an. Ist das Gewicht über viele Nachbarn verteilt, ist
+$e_\ell$ nahezu gaußsch. Auf $\sE{\ell}$ allein zu bedingen genügt deshalb nicht.
+
+\paragraph{Form und Datenfaktor.} Wir teilen $G_\ell$ durch seine Norm $\sEo{\ell}=\sqrt{\sE{\ell}}$:
+\begin{equation}
+u_\ell(q):=\frac{G_\ell(q)}{\sEo{\ell}},\qquad Z_\ell:=\frac{|e_\ell|^2}{\sE{\ell}}.
+\label{eq:udef}
+\end{equation}
+Daraus folgt ohne jede Näherung
+\begin{equation}
+\boxed{\;|e_\ell|^2=\sE{\ell}\cdot Z_\ell.\;}
+\label{eq:product}
+\end{equation}
+Die Form hat die Norm eins:
+\begin{align}
+\sum_q|u_\ell(q)|^2&\overset{(a)}{=}\frac{1}{\sE{\ell}}\sum_q|G_\ell(q)|^2\\
+&\overset{(b)}{=}1.
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:udef}; (b) aus~\eqref{eq:parseval}. Der Datenfaktor hängt nur von den Daten
+und der Form ab:
+\begin{align}
+Z_\ell&\overset{(c)}{=}\frac{1}{\sE{\ell}}\Big|\jj\sum_qx_{\ell-q}\,G_\ell(q)\Big|^2\\
+&\overset{(d)}{=}\Big|\sum_qx_{\ell-q}\,\frac{G_\ell(q)}{\sEo{\ell}}\Big|^2\\
+&\overset{(e)}{=}\Big|\sum_qx_{\ell-q}\,u_\ell(q)\Big|^2.
+\label{eq:Zu}
+\end{align}
+Dabei folgt (c) aus~\eqref{eq:udef} und~\eqref{eq:conv}; (d) aus $|\jj|=1$ und $\sEo{\ell}>0$; (e)
+aus~\eqref{eq:udef}. Mit~\eqref{eq:parseval} ist $\E\{Z_\ell\cond\}=1$. Für gaußsche Symbole ist $Z_\ell$ nach
+Abschnitt~\ref{sec:gauss} exakt $\mathrm{Exp}(1)$.
+
+\paragraph{Zweites Moment von $Z_\ell$.} Mit dem Hilfssatz des Begleitdokuments ($\alpha_q=\beta_q=G_\ell(q)$):
+\begin{align}
+\E\{Z_\ell^2\cond\}&\overset{(a)}{=}\frac{\E\{|e_\ell|^4\cond\}}{\sEq{\ell}}\\
+&\overset{(b)}{=}\frac{2\,\sEq{\ell}+(\kappa_x-2)\sum_q|G_\ell(q)|^4}{\sEq{\ell}}\\
+&\overset{(c)}{=}2+(\kappa_x-2)\sum_q|u_\ell(q)|^4.
+\label{eq:Z2qam}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:udef}; (b) aus dem Hilfssatz; (c) aus~\eqref{eq:udef}. Für QAM ist
+$\kappa_x<2$, also $\E\{Z_\ell^2\cond\}<2$: $Z_\ell$ schwankt weniger als $\mathrm{Exp}(1)$, und zwar umso
+weniger, je stärker das Gewicht konzentriert ist. Über $u_\ell$ hängt $Z_\ell$ von der Phase ab.
+
+\paragraph{Näherung: $Z_\ell$ unabhängig von $\sE{\ell}$.} Unter dieser Annahme gilt für $t>0$
+\begin{align}
+\Pr\{|e_\ell|^2>t\}&\overset{(a)}{=}\Pr\{\sE{\ell}\,Z_\ell>t\}\\
+&\overset{(b)}{=}\E\big\{\Pr\{Z_\ell>t/\sE{\ell}\,|\,\sE{\ell}\}\big\}\\
+&\overset{(c)}{\approx}\E\big\{\Fbar_Z(t/\sE{\ell})\big\}\\
+&\overset{(d)}{=}\int_0^\infty f_{\sigma^2}(s)\,\Fbar_Z(t/s)\,\mathrm{d}s.
+\label{eq:ccdf_prod}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:product}; (b) aus dem Satz vom iterierten Erwartungswert; (c) aus der
+Unabhängigkeitsnäherung; (d) aus der Definition des Erwartungswerts. Die Ableitung nach $t$ gibt den
+Produktsatz
+\begin{equation}
+f_{|e_\ell|^2}(z)\approx\int_0^\infty f_{\sigma^2}(s)\,f_Z\!\Big(\frac{z}{s}\Big)\,\frac{\mathrm{d}s}{s}.
+\label{eq:dens_prod}
+\end{equation}
+Mit $f_Z(z)=e^{-z}$ ist das~\eqref{eq:dens_gauss}.
+
+\paragraph{Angepasste Chi-Quadrat-Näherung für $Z_\ell$.} Für $\chi^2_n/n$ gilt
+\begin{align}
+\E\{(\chi^2_n/n)^2\}&\overset{(a)}{=}\frac{\Var\{\chi^2_n\}+\E\{\chi^2_n\}^2}{n^2}\\
+&\overset{(b)}{=}\frac{2n+n^2}{n^2}\\
+&\overset{(c)}{=}1+\frac{2}{n},
+\end{align}
+mit (a) aus der Definition der Varianz, (b) aus $\Var\{\chi^2_n\}=2n$ und $\E\{\chi^2_n\}=n$, (c) durch
+Kürzen. Gleichsetzen mit $\E\{Z_\ell^2\}$ gibt
+\begin{equation}
+Z_\ell\approx\frac{\chi^2_n}{n},\qquad n=\frac{2}{\E\{Z_\ell^2\}-1}.
+\label{eq:nfit}
+\end{equation}
+Gaußsche Symbole geben $n=2$, also $\mathrm{Exp}(1)$.
+
+\section{Blockleistung und \texorpdfstring{$B_{\mathrm{eff}}$}{B\_eff}}
+\label{sec:block}
+
+Die gemessene Blockleistung ist $\hat{\bar\sigma}^2_{\mathrm{EEPN},\ell}(B)=\frac1B\sum_{r=0}^{B-1}|e_{\ell+r}|^2
+=\bar\sigma^2_{\mathrm{EEPN},\ell}(B)+\bar w_\ell(B)$ mit $\bar w_\ell(B)=\frac1B\sum_{r=0}^{B-1}w_{\ell+r}$.
+Die beiden Teile sind unkorreliert ($\E\{w_\ell\cond\}=0$, Satz vom iterierten Erwartungswert). Damit
+\begin{align}
+\Var\{\bar w_\ell(B)\}&\overset{(a)}{=}\frac{1}{B^2}\sum_{r_1=0}^{B-1}\sum_{r_2=0}^{B-1}J(r_1-r_2)\\
+&\overset{(b)}{=}\frac1B\sum_{|\dl|<B}\Big(1-\frac{|\dl|}{B}\Big)J(\dl)\\
+&\overset{(c)}{\approx}\frac1B\sum_{\dl}J(\dl),
+\end{align}
+mit (a) aus der Definition von $J$, (b) durch Zählen der Paare mit $r_1-r_2=\dl$, (c) für $B$ groß
+gegenüber der Breite von $J$. Für die äquivalente AWGN-Blocklänge der gemessenen Leistung
+folgt
+\begin{equation}
+\frac{1}{B^{\mathrm{meas}}_{\mathrm{eff}}(B)}=\frac{1}{B_{\mathrm{eff}}(B)}+\frac1B\cdot\frac{\sum_{\dl}J(\dl)}{\E\{\sE{\ell}\}^2}.
+\end{equation}
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+$\sum_{\dl}J(\dl)/R(0)$ & gaußsche Symbole & 16QAM & unabhängige Fehler\\
+\midrule
+LO-PC & $2.4$ & $1.8$ & $1$\\
+CPR & $2.0$ & $1.35$ & $1$\\
+TR ($P=1$) & $2.25$ & $1.6$ & $1$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Ab $B\approx0.1\,\Ncd$ ändert der weiße Anteil $B_{\mathrm{eff}}$ für 16QAM um weniger als $1\,\%$; bei
+$B=1$ um bis zu $-75\,\%$.\footnote{$B^{\mathrm{meas}}_{\mathrm{eff}}$ steht nicht in \texttt{notation.tex};
+für das Paper müsste es dort eingetragen werden.}
+
+\section{Numerische Prüfung}
+\label{sec:check}
+
+Alle Werte für CPR, Terrestrial ($\Ncd=7309$), im Modell: $G_\ell$ aus simulierten Phasenpfaden,
+Daten zufällig. Pro Symbol hatte das Modell die volle Kette mit der komplexen Korrelation $0.987$
+getroffen (Begleitdokument).
+
+\paragraph{Verteilung von $Z_\ell$} (\texttt{z\_dist.m}, $4\cdot10^5$ Werte je Konstellation):
+\begin{center}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+& $\E\{Z^2\}$ & $n$ nach~\eqref{eq:nfit} & $\Pr\{Z>6\}$ & $\Pr\{Z>8\}$ & $10^{-4}$-Quantil\\
+\midrule
+gaußsche Symbole & $1.99$ & $2.0$ & $2.4\cdot10^{-3}$ & $2.9\cdot10^{-4}$ & $9.1$\\
+$\mathrm{Exp}(1)$ & $2$ & $2$ & $2.5\cdot10^{-3}$ & $3.4\cdot10^{-4}$ & $9.2$\\
+16QAM & $1.85$ & $2.3$ & $8.9\cdot10^{-4}$ & $6.5\cdot10^{-5}$ & $7.7$\\
+16QAM, $\chi^2_n/n$ & & & $1.4\cdot10^{-3}$ & $1.4\cdot10^{-4}$ & \\
+QPSK & $1.79$ & $2.5$ & $4.9\cdot10^{-4}$ & $1.8\cdot10^{-5}$ & $7.0$\\
+QPSK, $\chi^2_n/n$ & & & $9.8\cdot10^{-4}$ & $8.3\cdot10^{-5}$ & \\
+\bottomrule
+\end{tabular}
+\end{center}
+Gaußsche Symbole bestätigen Abschnitt~\ref{sec:gauss}. Für QAM passt $\chi^2_n/n$ im Kern; der Rand ist
+leichter, weil nur wenige beschränkte Symbole beitragen.
+
+\paragraph{Unabhängigkeitsnäherung} (\texttt{prod\_test.m}, 16QAM, $24\,000$ Fenster mit je $50$
+Datenziehungen; \glqq Produkt\grqq: $\sE{\ell}$ aus einem Fenster, $Z_\ell$ aus einem anderen):
+\begin{center}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+$t/\E\{\sE{\ell}\}$ & $1$ & $5$ & $10$ & $15$ & $20$ & $25$\\
+\midrule
+exakt & $0.297$ & $0.025$ & $3.8\cdot10^{-3}$ & $9.2\cdot10^{-4}$ & $2.4\cdot10^{-4}$ & $7.1\cdot10^{-5}$\\
+Produkt & $0.294$ & $0.026$ & $4.0\cdot10^{-3}$ & $8.8\cdot10^{-4}$ & $2.6\cdot10^{-4}$ & $8.5\cdot10^{-5}$\\
+$\sE{\ell}$ allein & $0.342$ & $5.7\cdot10^{-3}$ & $\approx8\cdot10^{-5}$ & $0$ & $0$ & $0$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Bis etwa $10^{-4}$ trifft das Produkt die exakte CCDF auf $\pm5\,\%$. Die Form hängt dabei durchaus von
+der Norm ab (Korrelation von $\sE{\ell}$ und $\sum_q|u_\ell(q)|^4$: $0.42$), aber $\E\{Z_\ell^2\}$ ändert sich
+über die $\sE{\ell}$-Quantile nur von $1.90$ auf $1.81$.
+
+\section{Zusammenfassung}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.33\textwidth}>{\raggedright\arraybackslash}p{0.32\textwidth}@{}}
+\toprule
+& gaußsche Symbole & QAM\\
+\midrule
+$e_\ell$ bei fester Phase & $\mathcal{CN}(0,\sE{\ell})$, exakt & nicht gaußsch, hängt von der Form ab\\
+bedingt auf $\sE{\ell}$ & $\mathcal{CN}(0,\sE{\ell})$, exakt & nicht allein durch $\sE{\ell}$ bestimmt\\
+Verteilung von $|e_\ell|^2$ & \eqref{eq:dens_gauss}, nur aus den $\lambda_i$ & \eqref{eq:dens_prod}, Näherung mit $f_Z$\\
+$Z_\ell$ & $\mathrm{Exp}(1)$, exakt & $\approx\chi^2_n/n$ im Kern, Rand leichter\\
+$J(0)$ & $R(0)$ & $R(0)+(\kappa_x-2)\E\{\sum_q|G_\ell(q)|^4\}$\\
+$J(\dl)$, $\dl\neq0$ & $\E\{|c_\ell(\dl)|^2\}\neq0$ & zusätzlich Term mit $(\kappa_x-2)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Für gaußsche Symbole gilt pro Symbol: bei fester Phase gaußsch, bedingt auf $\sE{\ell}$ gaußsch,
+marginalisiert eine Mischung von Exponentialverteilungen mit den $\lambda_i$. Unabhängige Fehler über
+$\ell$ sind eine zweite Annahme; sie betrifft nur Blockgrößen und dort nur über $\sum_{\dl}J(\dl)$. Für QAM
+bleibt die Zerlegung $|e_\ell|^2=\sE{\ell}\cdot Z_\ell$ exakt; die Unabhängigkeit von $Z_\ell$ ist bis $10^{-4}$
+eine gute Näherung.
+
+\end{document}

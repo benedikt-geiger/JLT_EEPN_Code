@@ -75,7 +75,7 @@ cfg.mod_order = 16;                         % Modulation format
 
 cfg.oversampling_factor = 4;                % DEVIATION (reference: 2) -- finer timing resolution for the TEDs
 
-cfg.RRC_roll_off = 0.25;                    % DEVIATION (reference: 0.01) -- excess bandwidth for non-data-aided TEDs
+cfg.RRC_roll_off = 0.05;                    % DEVIATION (reference: 0.01) -- excess bandwidth for non-data-aided TEDs
 cfg.RRC_span = 200;                         % RRC span in symbols
 
 cfg.num_transmission_symbols = 2e5;         % Number of modulation symbols

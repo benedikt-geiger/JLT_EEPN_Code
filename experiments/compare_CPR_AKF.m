@@ -93,7 +93,7 @@ cfg.RRC_span = 200;                         % RRC span in symbols
 
 cfg.num_transmission_symbols = plan.T2;     % Level 2 sequence length (sizes cfg.t/cfg.f); Level 1 uses plan.T1 explicitly
 
-cfg.CPR_mode = 'phase_based';               % Ideal CPR: local mean of the true LO phase over N_CD+1 symbols
+cfg.CPR_mode = 'phase_aided';               % Ideal CPR: local mean of the true LO phase over N_CD+1 symbols
 cfg.block_length_SNR_evaluation = 500;      % Moving-variance window for error-power estimation (Level 2)
 
 cfg = init_parameter(cfg);

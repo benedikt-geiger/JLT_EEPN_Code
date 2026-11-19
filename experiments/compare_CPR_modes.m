@@ -5,7 +5,7 @@
 %   System parameters come from configs/system_config.m, as in
 %   compare_compensation_schemes.m (default 'Terrestrial', noise-free).
 
-clear; close all;
+clear; % close all;
 addpath('..'); addpath('../configs');
 
 rng(2);
@@ -47,6 +47,8 @@ CPR_modes = {'phase_based', 'data_aided', 'blind'};
 sigma_sim = cell(size(CPR_modes));
 mean_sim = zeros(size(CPR_modes));
 var_sim = zeros(size(CPR_modes));
+
+cfg.block_length_SNR_evaluation = 25;
 
 for m = 1:numel(CPR_modes)
     cfg_m = cfg;

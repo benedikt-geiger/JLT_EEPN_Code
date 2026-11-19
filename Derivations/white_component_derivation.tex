@@ -1,0 +1,661 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[ngerman]{babel}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage{hyperref}
+
+\newcommand{\Ncd}{N_{\mathrm{CD}}}
+\newcommand{\Rs}{R_{\mathrm{sym}}}
+\newcommand{\Ts}{T_{\mathrm{sym}}}
+\newcommand{\sph}{\sigma^2_{\mathrm{ph}}}
+\newcommand{\sE}[1]{\sigma^2_{\mathrm{EEPN},#1}}
+\newcommand{\sEq}[1]{\sigma^4_{\mathrm{EEPN},#1}}
+\newcommand{\thr}{\theta^{\mathrm{res}}_\ell}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\Cov}{\operatorname{Cov}}
+\newcommand{\cond}{\,|\,\varphi}
+\newcommand{\jj}{\mathrm{j}}
+\newcommand{\dl}{\Delta\ell}
+\DeclareRobustCommand{\_}{\textunderscore\allowbreak}
+\setlength{\emergencystretch}{3em}
+\numberwithin{equation}{section}
+
+\theoremstyle{plain}
+\newtheorem{hilfssatz}{Hilfssatz}
+
+\title{Der weiße Anteil der Fehlerleistung:\\
+vom All-pass-Modell zur AKF mit Peak}
+\author{Begleitdokument zu \texttt{Code/Derivations/white\_part\_lags.m}\\
+und \texttt{Code/Derivations/w\_realization.m}}
+\date{15.11.2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Die AKF der gemessenen Fehlerleistung $|y_\ell-x_\ell|^2$ hat bei $\dl=0$ einen Peak, den die AKF
+$R(\dl)$ der Störleistung $\sE{\ell}$ nicht zeigt. Dieses Dokument leitet den Peak Schritt für Schritt
+aus dem All-pass-Modell her. In jeder Zeile steht höchstens eine Umformung. Ergebnis: Die AKF der
+Fehlerleistung ist $R(\dl)+J(\dl)$, wobei $J(\dl)$ von der zufälligen Datenfolge kommt, praktisch weiß
+ist und für CPR die Höhe $J(0)\approx(1+(\kappa_x-2)/4)\,R(0)$ hat. Am Ende steht, wo sich das vom
+bisherigen TGN-Modell unterscheidet.
+\end{abstract}
+
+\section{Was ist was}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.67\textwidth}@{}}
+\toprule
+Symbol & Bedeutung\\
+\midrule
+$\sE{\ell}$ & Störleistung des TGN-Modells; hängt nur von der Phase ab (Paper)\\
+$R(\dl)=\E\{\sE{\ell}\,\sE{\ell+\dl}\}$ & AKF der Störleistung (Paper)\\
+$e_\ell=y_\ell-x_\ell$ & Fehler der Kette bei Symbol $\ell$ (lokal)\\
+$G_\ell(q)$ & Gewicht, mit dem das Symbol $x_{\ell-q}$ in den Fehler $e_\ell$ eingeht; DFT der Restphase
+über das Band (lokal, Abschnitt~\ref{sec:faltung})\\
+$\E\{\cdot\cond\}$ & Mittel über die Daten bei fester Phase (also festem $G_\ell$)\\
+$w_\ell=|e_\ell|^2-\sE{\ell}$ & Schwankung der Fehlerleistung durch die Daten: der weiße Anteil (lokal)\\
+$\Psi(\dl)=\E\{|e_\ell|^2|e_{\ell+\dl}|^2\}$ & AKF der Fehlerleistung; das, was \texttt{xcorr} misst (lokal)\\
+$J(\dl)=\E\{w_\ell\,w_{\ell+\dl}\}$ & AKF des weißen Anteils (lokal)\\
+$\kappa_x=\E\{|x_\ell|^4\}$ & viertes Moment der Konstellation: QPSK $1$, 16QAM $1.32$, 64QAM $1.381$,
+gaußsche Symbole $2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Lokal heißt: nur in diesem Dokument definiert.\footnote{$e$ und $w$ stehen nicht in der Liste
+der freien Buchstaben von \texttt{notation.tex}. Für das Paper wäre z.\,B.\ $\varepsilon_\ell$ statt
+$w_\ell$ zu wählen.} Ziel ist $\Psi(\dl)=R(\dl)+J(\dl)$ mit expliziten Ausdrücken für $J(\dl)$.
+
+\section{Ausgangspunkt}
+\label{sec:start}
+
+\paragraph{Annahmen.}
+\begin{itemize}
+\item[(A1)] Die Symbole $x_\ell$ sind i.i.d.\ mit $\E\{x_\ell\}=0$, $\E\{|x_\ell|^2\}=1$, $\E\{x_\ell^2\}=0$
+(gilt für QPSK und quadratisches QAM) und $\E\{|x_\ell|^4\}=\kappa_x$.
+\item[(A2)] Die Daten sind unabhängig von der LO-Phase.
+\item[(A3)] Die Phaseninkremente $\Delta\varphi_\ell$ sind i.i.d.\ $\mathcal{N}(0,\sph)$.
+\item[(A4)] All-pass-Modell (Sec.~III des Papers) mit Nyquist-Puls (Roll-off $0$): Zur Zeit $\ell$ wird
+jede Frequenz $f$ mit der Restphase $\thr(f)$ gedreht, d.\,h.
+\begin{equation}
+y_\ell=\frac{1}{\Rs}\int_{-\Rs/2}^{\Rs/2}e^{\jj\thr(f)}\,X(f)\,e^{\jj2\pi f\ell\Ts}\,\mathrm{d}f,
+\qquad X(f)=\sum_{q\in\mathbb{Z}}x_{\ell-q}\,e^{-\jj2\pi f(\ell-q)\Ts}.
+\label{eq:model}
+\end{equation}
+$X(f)$ ist die DTFT der Symbolfolge; der Summationsindex ist so gewählt, dass $x_{\ell-q}$ erscheint.
+Auf dem Raster $f_k=k\Rs/\Ncd$ gilt $\thr(f_k)=\varphi_{\ell-k}-\varphi^{\mathrm{comp}}_\ell(k)$.
+\end{itemize}
+Ohne Restphase liefert~\eqref{eq:model} genau das gesendete Symbol:
+\begin{equation}
+x_\ell=\frac{1}{\Rs}\int_{-\Rs/2}^{\Rs/2}X(f)\,e^{\jj2\pi f\ell\Ts}\,\mathrm{d}f.
+\label{eq:nyquist}
+\end{equation}
+
+\paragraph{Bisheriges Modell (TGN).} Das TGN-Modell setzt
+\begin{equation}
+y_\ell=x_\ell+n_\ell,\qquad n_\ell\sim\mathcal{CN}\big(0,\sE{\ell}\big),
+\label{eq:tgn}
+\end{equation}
+\begin{equation}
+\sE{\ell}=\frac{1}{\Ncd}\sum_{k=-M}^{M}\big(\thr(f_k)\big)^2.
+\label{eq:sigma2}
+\end{equation}
+Bei gegebener Phase ist $n_\ell$ zeitvariantes AWGN, also unabhängig über $\ell$.
+
+\section{Fehler als Faltung: das Gewicht \texorpdfstring{$G_\ell(q)$}{G(q)}}
+\label{sec:faltung}
+
+Alle Integrale laufen über $f\in[-\Rs/2,\Rs/2]$.
+\begin{align}
+e_\ell&=y_\ell-x_\ell\\
+&\overset{(a)}{=}\frac{1}{\Rs}\int\big(e^{\jj\thr(f)}-1\big)\,X(f)\,e^{\jj2\pi f\ell\Ts}\,\mathrm{d}f\\
+&\overset{(b)}{\approx}\frac{1}{\Rs}\int\jj\thr(f)\,X(f)\,e^{\jj2\pi f\ell\Ts}\,\mathrm{d}f\\
+&\overset{(c)}{=}\frac{1}{\Rs}\int\jj\thr(f)\sum_{q}x_{\ell-q}\,e^{-\jj2\pi f(\ell-q)\Ts}\,e^{\jj2\pi f\ell\Ts}\,\mathrm{d}f\\
+&\overset{(d)}{=}\frac{1}{\Rs}\int\jj\thr(f)\sum_{q}x_{\ell-q}\,e^{\jj2\pi fq\Ts}\,\mathrm{d}f\\
+&\overset{(e)}{=}\jj\sum_{q}x_{\ell-q}\,\frac{1}{\Rs}\int\thr(f)\,e^{\jj2\pi fq\Ts}\,\mathrm{d}f\\
+&\overset{(f)}{\approx}\jj\sum_{q}x_{\ell-q}\,\frac{1}{\Ncd}\sum_{k=-M}^{M}\thr(f_k)\,e^{\jj2\pi kq/\Ncd}\\
+&\overset{(g)}{=}\jj\sum_{q}x_{\ell-q}\,G_\ell(q).
+\label{eq:conv}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:model} minus~\eqref{eq:nyquist}; (b) aus der Kleinwinkelnäherung
+$e^{\jj a}\approx1+\jj a$; (c) durch Einsetzen von $X(f)$ aus~\eqref{eq:model}; (d) durch Zusammenfassen
+der Exponenten; (e) durch Vertauschen von Summe und Integral; (f) aus der Mittelpunktsregel auf dem
+Raster $f_k$ mit $\mathrm{d}f/\Rs\to1/\Ncd$ und $f_kq\Ts=kq/\Ncd$, also derselben Diskretisierung wie
+in~\eqref{eq:sigma2};\footnote{Die Rastersumme ist periodisch in $q$ mit Periode $\Ncd$. Wir behalten
+eine Periode, $|q|\leq M$, und vernachlässigen die Gewichte mit $|q|>M$. Nach~\eqref{eq:EG2approx}
+tragen sie den Anteil $\approx6/(\pi^2M)\approx2\cdot10^{-4}$ der Fehlerleistung.} (g) aus der Definition
+\begin{equation}
+\boxed{\;G_\ell(q)=\frac{1}{\Ncd}\sum_{k=-M}^{M}\thr(f_k)\,e^{\jj2\pi kq/\Ncd}\quad(|q|\leq M),
+\qquad G_\ell(q)=0\quad(|q|>M).\;}
+\label{eq:Gdef}
+\end{equation}
+Echte Näherungen sind nur (b) und (f). Das Produkt im Frequenzbereich wird eine Faltung über die
+Symbole: Symbol $x_{\ell-q}$ spricht mit dem Gewicht $G_\ell(q)$ in den Fehler von Symbol $\ell$ über.
+Alle Summen über $q$ laufen ab hier über $\mathbb{Z}$.
+
+\section{Drei Eigenschaften von \texorpdfstring{$G_\ell(q)$}{G(q)}}
+
+\paragraph{Symmetrie.} Weil $\thr(f_k)$ reell ist, folgt aus~\eqref{eq:Gdef}
+\begin{equation}
+G_\ell(-q)=G_\ell^*(q).
+\label{eq:sym}
+\end{equation}
+
+\paragraph{Gewicht des eigenen Symbols.} Für $q=0$ wird~\eqref{eq:Gdef} zum Mittelwert der Restphase
+über das Band:
+\begin{equation}
+G_\ell(0)=\frac{1}{\Ncd}\sum_{k=-M}^{M}\thr(f_k).
+\end{equation}
+CPR zieht genau diesen Mittelwert ab, also $G_\ell(0)=0$. Für LO-PC ist $G_\ell(0)=b_{\ell,0}$.
+
+\paragraph{Parseval.} Mit der Abkürzung $\Theta_k:=\thr(f_k)$:
+\begin{align}
+\sum_q|G_\ell(q)|^2&=\sum_{q=-M}^{M}G_\ell(q)\,G_\ell^*(q)\\
+&\overset{(a)}{=}\sum_{q=-M}^{M}\frac{1}{\Ncd^2}\sum_{k=-M}^{M}\sum_{k'=-M}^{M}\Theta_k\Theta_{k'}\,e^{\jj2\pi(k-k')q/\Ncd}\\
+&\overset{(b)}{=}\frac{1}{\Ncd^2}\sum_{k=-M}^{M}\sum_{k'=-M}^{M}\Theta_k\Theta_{k'}\sum_{q=-M}^{M}e^{\jj2\pi(k-k')q/\Ncd}\\
+&\overset{(c)}{=}\frac{1}{\Ncd^2}\sum_{k=-M}^{M}\sum_{k'=-M}^{M}\Theta_k\Theta_{k'}\,\Ncd\,\delta_{kk'}\\
+&\overset{(d)}{=}\frac{1}{\Ncd}\sum_{k=-M}^{M}\Theta_k^2\\
+&\overset{(e)}{=}\sE{\ell}.
+\label{eq:parseval}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:Gdef}; (b) durch Vertauschen der Summen; (c) daraus, dass die
+Exponentialfunktionen über eine volle Periode von $\Ncd$ Werten zu null summieren, außer für $k=k'$;
+(d) durch Auswerten des Kronecker-Deltas; (e) aus~\eqref{eq:sigma2}.
+
+\section{Mittel über die Daten: \texorpdfstring{$\sE{\ell}$ und $w_\ell$}{sigma2 und w}}
+\label{sec:datenmittel}
+
+\paragraph{Mittelwert.} Aus~\eqref{eq:conv} und (A1), (A2):
+\begin{equation}
+\E\{e_\ell\cond\}=\jj\sum_q\E\{x_{\ell-q}\}\,G_\ell(q)=0.
+\end{equation}
+
+\paragraph{Leistung.}
+\begin{align}
+|e_\ell|^2&=e_\ell\,e_\ell^*\\
+&\overset{(a)}{=}\sum_q\sum_{q'}x_{\ell-q}\,x_{\ell-q'}^*\,G_\ell(q)\,G_\ell^*(q')
+\label{eq:e2double}
+\end{align}
+\begin{align}
+\E\{|e_\ell|^2\cond\}&\overset{(b)}{=}\sum_q\sum_{q'}\E\{x_{\ell-q}\,x_{\ell-q'}^*\}\,G_\ell(q)\,G_\ell^*(q')\\
+&\overset{(c)}{=}\sum_q\sum_{q'}\delta_{qq'}\,G_\ell(q)\,G_\ell^*(q')\\
+&\overset{(d)}{=}\sum_q|G_\ell(q)|^2\\
+&\overset{(e)}{=}\sE{\ell}.
+\label{eq:datamean}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:conv} mit $\jj\cdot(-\jj)=1$; (b) aus der Linearität des Mittels, da
+$G_\ell$ bei fester Phase deterministisch ist (A2); (c) aus (A1); (d) durch Auswerten des Deltas;
+(e) aus~\eqref{eq:parseval}.
+
+\medskip\noindent
+\textbf{Folgerung.} Die Störleistung $\sE{\ell}$ des TGN-Modells ist das Mittel der Fehlerleistung über
+die Daten bei fester Phase. In App.~B des Papers entspricht das Schritt~(d), der $|X_\ell(f_q)|^2$ durch
+eins ersetzt.
+
+\paragraph{Der weiße Anteil.} Ein einzelnes Symbol trifft dieses Mittel nicht. Wir definieren
+\begin{equation}
+\boxed{\;w_\ell:=|e_\ell|^2-\sE{\ell}.\;}
+\label{eq:wdef}
+\end{equation}
+Aus~\eqref{eq:datamean} folgt
+\begin{equation}
+\E\{w_\ell\cond\}=0.
+\label{eq:wmean}
+\end{equation}
+Also ist $|e_\ell|^2=\sE{\ell}+w_\ell$: ein langsamer Anteil, der nur von der Phase abhängt, plus ein
+schneller Anteil, der sich mit jedem Symbol ändert.
+
+\paragraph{Explizite Form von $w_\ell$.}
+\begin{align}
+|e_\ell|^2&\overset{(a)}{=}\sum_q|x_{\ell-q}|^2\,|G_\ell(q)|^2
++\sum_q\sum_{q'\neq q}x_{\ell-q}\,x_{\ell-q'}^*\,G_\ell(q)\,G_\ell^*(q')\\
+w_\ell&\overset{(b)}{=}\underbrace{\sum_q\big(|x_{\ell-q}|^2-1\big)\,|G_\ell(q)|^2}_{\text{Amplitudenterm}}
++\underbrace{\sum_q\sum_{q'\neq q}x_{\ell-q}\,x_{\ell-q'}^*\,G_\ell(q)\,G_\ell^*(q')}_{\text{Kreuzterm}}.
+\label{eq:wexplicit}
+\end{align}
+Dabei trennt (a) in~\eqref{eq:e2double} die Diagonale $q'=q$ ab; (b) zieht~\eqref{eq:datamean} ab.
+
+\section{Hilfssatz: viertes Moment der Daten}
+
+\begin{hilfssatz}
+\label{hs:moment}
+Unter (A1) gilt für deterministische Gewichte $\alpha_q$, $\beta_q$ mit endlich vielen Werten ungleich null
+\begin{equation}
+\E\Big\{\Big|\sum_q\alpha_qx_{\ell-q}\Big|^2\Big|\sum_q\beta_qx_{\ell-q}\Big|^2\Big\}
+=\sum_q|\alpha_q|^2\sum_q|\beta_q|^2+\Big|\sum_q\alpha_q\beta_q^*\Big|^2+(\kappa_x-2)\sum_q|\alpha_q|^2|\beta_q|^2.
+\label{eq:lemma}
+\end{equation}
+\end{hilfssatz}
+
+\begin{proof}
+Ausmultiplizieren gibt
+\begin{equation}
+\text{LHS}=\sum_{q_1,q_2,q_3,q_4}\alpha_{q_1}\alpha_{q_2}^*\beta_{q_3}\beta_{q_4}^*\,
+\E\{x_{\ell-q_1}x_{\ell-q_2}^*x_{\ell-q_3}x_{\ell-q_4}^*\}.
+\label{eq:lemma1}
+\end{equation}
+Nach (A1) ist das Moment nur in vier Fällen ungleich null:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Fall & $\E\{x_{\ell-q_1}x_{\ell-q_2}^*x_{\ell-q_3}x_{\ell-q_4}^*\}$\\
+\midrule
+$q_1=q_2\neq q_3=q_4$ & $\E\{|x|^2\}^2=1$\\
+$q_1=q_4\neq q_2=q_3$ & $\E\{|x|^2\}^2=1$\\
+$q_1=q_3\neq q_2=q_4$ & $\E\{x^2\}\,\E\{x^{*2}\}=0$\\
+$q_1=q_2=q_3=q_4$ & $\kappa_x$\\
+\bottomrule
+\end{tabular}
+\end{center}
+In allen anderen Fällen tritt ein Index allein auf, und $\E\{x\}=0$ macht das Moment null. Damit wird
+\eqref{eq:lemma1} zu
+\begin{align}
+\text{LHS}&\overset{(a)}{=}\sum_{q_1\neq q_3}|\alpha_{q_1}|^2|\beta_{q_3}|^2
++\sum_{q_1\neq q_2}\alpha_{q_1}\beta_{q_1}^*\,\alpha_{q_2}^*\beta_{q_2}
++\kappa_x\sum_q|\alpha_q|^2|\beta_q|^2\\
+&\overset{(b)}{=}\Big(\sum_q|\alpha_q|^2\sum_q|\beta_q|^2-\sum_q|\alpha_q|^2|\beta_q|^2\Big)
++\Big(\Big|\sum_q\alpha_q\beta_q^*\Big|^2-\sum_q|\alpha_q|^2|\beta_q|^2\Big)\notag\\
+&\qquad+\kappa_x\sum_q|\alpha_q|^2|\beta_q|^2\\
+&\overset{(c)}{=}\sum_q|\alpha_q|^2\sum_q|\beta_q|^2+\Big|\sum_q\alpha_q\beta_q^*\Big|^2+(\kappa_x-2)\sum_q|\alpha_q|^2|\beta_q|^2.
+\end{align}
+Dabei folgt (a) aus der Tabelle; (b) daraus, dass die Summen über $q_1\neq q_3$ bzw.\ $q_1\neq q_2$ die
+vollen Doppelsummen ohne ihre Diagonale sind; (c) durch Zusammenfassen.
+\end{proof}
+
+\noindent Für gaußsche Symbole ($\kappa_x=2$) entfällt der letzte Term; das ist der Fall, in dem der
+Fehler bei gegebener Phase gaußsch ist.
+
+\section{AKF der Fehlerleistung}
+\label{sec:akf}
+
+\paragraph{Zerlegung.}
+\begin{align}
+\Psi(\dl)&=\E\{|e_\ell|^2\,|e_{\ell+\dl}|^2\}\\
+&\overset{(a)}{=}\E\big\{\big(\sE{\ell}+w_\ell\big)\big(\sE{\ell+\dl}+w_{\ell+\dl}\big)\big\}\\
+&\overset{(b)}{=}\E\{\sE{\ell}\sE{\ell+\dl}\}+\E\{\sE{\ell}\,w_{\ell+\dl}\}
++\E\{w_\ell\,\sE{\ell+\dl}\}+\E\{w_\ell\,w_{\ell+\dl}\}
+\label{eq:psi_expand}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:wdef}; (b) durch Ausmultiplizieren. Die beiden mittleren Terme
+verschwinden:
+\begin{align}
+\E\{\sE{\ell}\,w_{\ell+\dl}\}&\overset{(c)}{=}\E\big\{\sE{\ell}\;\E\{w_{\ell+\dl}\cond\}\big\}\\
+&\overset{(d)}{=}0.
+\end{align}
+Dabei folgt (c) aus dem Satz vom iterierten Erwartungswert, da $\sE{\ell}$ nur von der Phase abhängt;
+(d) aus~\eqref{eq:wmean}. Ebenso für $\E\{w_\ell\,\sE{\ell+\dl}\}$. Mit $R(\dl)$ aus der Tabelle in
+Abschnitt~1 bleibt
+\begin{equation}
+\boxed{\;\Psi(\dl)=R(\dl)+J(\dl),\qquad J(\dl):=\E\{w_\ell\,w_{\ell+\dl}\}.\;}
+\label{eq:psi}
+\end{equation}
+
+\paragraph{Der zweite Fehler mit denselben Symbolen.} Damit beide Fehler über dieselben Symbole laufen,
+indizieren wir~\eqref{eq:conv} bei $\ell+\dl$ um:
+\begin{align}
+e_{\ell+\dl}&\overset{(a)}{=}\jj\sum_qx_{\ell+\dl-q}\,G_{\ell+\dl}(q)\\
+&\overset{(b)}{=}\jj\sum_qx_{\ell-q}\,G_{\ell+\dl}(q+\dl).
+\label{eq:conv2}
+\end{align}
+Dabei ist (a)~\eqref{eq:conv} bei $\ell+\dl$; (b) folgt aus der Substitution $q\to q+\dl$. Das Symbol
+$x_{\ell-q}$ geht also mit $G_\ell(q)$ in $e_\ell$ und mit $G_{\ell+\dl}(q+\dl)$ in $e_{\ell+\dl}$ ein.
+Wie in~\eqref{eq:datamean} folgt daraus mit (A1) die Korrelation der beiden Fehler bei fester Phase:
+\begin{equation}
+\E\{e_\ell\,e_{\ell+\dl}^*\cond\}=\sum_qG_\ell(q)\,G^*_{\ell+\dl}(q+\dl).
+\label{eq:ecorr}
+\end{equation}
+
+\paragraph{$J(\dl)$ bei fester Phase.}
+\begin{align}
+\E\{w_\ell w_{\ell+\dl}\cond\}
+&\overset{(a)}{=}\E\big\{\big(|e_\ell|^2-\sE{\ell}\big)\big(|e_{\ell+\dl}|^2-\sE{\ell+\dl}\big)\cond\big\}\\
+&\overset{(b)}{=}\E\{|e_\ell|^2|e_{\ell+\dl}|^2\cond\}-\sE{\ell}\,\E\{|e_{\ell+\dl}|^2\cond\}\notag\\
+&\qquad-\sE{\ell+\dl}\,\E\{|e_\ell|^2\cond\}+\sE{\ell}\sE{\ell+\dl}\\
+&\overset{(c)}{=}\E\{|e_\ell|^2|e_{\ell+\dl}|^2\cond\}-\sE{\ell}\sE{\ell+\dl}.
+\label{eq:Jcond1}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:wdef}; (b) durch Ausmultiplizieren, da $\sE{\ell}$ bei fester Phase
+deterministisch ist; (c) aus~\eqref{eq:datamean}. Den ersten Term liefert der Hilfssatz mit
+$\alpha_q=G_\ell(q)$ und $\beta_q=G_{\ell+\dl}(q+\dl)$ aus~\eqref{eq:conv} und~\eqref{eq:conv2}; nach
+\eqref{eq:parseval} ist $\sum_q|\alpha_q|^2=\sE{\ell}$ und $\sum_q|\beta_q|^2=\sE{\ell+\dl}$:
+\begin{align}
+\E\{|e_\ell|^2|e_{\ell+\dl}|^2\cond\}&=\sE{\ell}\sE{\ell+\dl}
++\Big|\sum_qG_\ell(q)\,G^*_{\ell+\dl}(q+\dl)\Big|^2\notag\\
+&\qquad+(\kappa_x-2)\sum_q|G_\ell(q)|^2\,|G_{\ell+\dl}(q+\dl)|^2.
+\end{align}
+Eingesetzt in~\eqref{eq:Jcond1} und gemittelt über die Phase:
+\begin{equation}
+\boxed{\begin{aligned}J(\dl)&=\E\Big\{\Big|\sum_qG_\ell(q)\,G^*_{\ell+\dl}(q+\dl)\Big|^2\Big\}\\
+&\qquad+(\kappa_x-2)\,\E\Big\{\sum_q|G_\ell(q)|^2\,|G_{\ell+\dl}(q+\dl)|^2\Big\}.\end{aligned}}
+\label{eq:J}
+\end{equation}
+Der erste Term ist das mittlere Betragsquadrat der Fehlerkorrelation~\eqref{eq:ecorr}. Beide Terme
+brauchen ein Symbol, das mit nennenswertem Gewicht in \emph{beide} Fehler eingeht, also Gewicht bei $q$
+und bei $q+\dl$.
+
+\paragraph{Lag null.} Für $\dl=0$ ist $\beta_q=\alpha_q=G_\ell(q)$, und mit~\eqref{eq:parseval} wird der
+erste Term in~\eqref{eq:J} zu $\E\{\sEq{\ell}\}=R(0)$:
+\begin{equation}
+\boxed{\;J(0)=R(0)+(\kappa_x-2)\,\E\Big\{\sum_q|G_\ell(q)|^4\Big\}.\;}
+\label{eq:J0}
+\end{equation}
+Die Summe $\sum_q|G_\ell(q)|^4/\sEq{\ell}$ ist etwa eins durch die Zahl der Symbole, die effektiv zum
+Fehler beitragen. Viele gleich starke Symbole geben $J(0)\to R(0)$. Bis hierher gilt alles für jede
+Kompensation.
+
+\section{CPR: wie \texorpdfstring{$G_\ell(q)$}{G(q)} aussieht}
+\label{sec:cpr}
+
+\paragraph{Konstante fällt weg.} Für CPR ist
+\begin{equation}
+\thr(f_k)=\varphi_{\ell-k}-\frac{1}{\Ncd}\sum_{k'=-M}^{M}\varphi_{\ell-k'}.
+\label{eq:cpr}
+\end{equation}
+Für $q\neq0$ summieren die Exponentialfunktionen über eine volle Periode zu null:
+\begin{equation}
+\sum_{k=-M}^{M}e^{\jj2\pi kq/\Ncd}=0\qquad(q\neq0).
+\label{eq:fullperiod}
+\end{equation}
+Mit~\eqref{eq:cpr} in~\eqref{eq:Gdef} fällt die Konstante daher weg:
+\begin{equation}
+G_\ell(q)=\frac{1}{\Ncd}\sum_{k=-M}^{M}\varphi_{\ell-k}\,e^{\jj2\pi kq/\Ncd}\qquad(q\neq0).
+\label{eq:Gphi}
+\end{equation}
+Für LO-PC wird $\varphi_\ell$ abgezogen, ebenfalls eine Konstante; für $q\neq0$ ist $G_\ell(q)$ bei
+beiden Verfahren gleich.
+
+\paragraph{Zerlegung in Inkremente.} Jede Phase im Fenster ist die erste Phase plus die Inkremente bis
+dorthin:
+\begin{equation}
+\varphi_{\ell-k}=\varphi_{\ell-M}+\sum_{s=k}^{M-1}\Delta\varphi_{\ell-s}.
+\label{eq:incr}
+\end{equation}
+\begin{align}
+G_\ell(q)&\overset{(a)}{=}\frac{1}{\Ncd}\sum_{k=-M}^{M}e^{\jj2\pi kq/\Ncd}\sum_{s=k}^{M-1}\Delta\varphi_{\ell-s}\\
+&\overset{(b)}{=}\sum_{s=-M}^{M-1}\Delta\varphi_{\ell-s}\,v_s(q),
+\qquad v_s(q):=\frac{1}{\Ncd}\sum_{k=-M}^{s}e^{\jj2\pi kq/\Ncd}.
+\label{eq:Gincr}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:incr} in~\eqref{eq:Gphi}, wobei $\varphi_{\ell-M}$ nach
+\eqref{eq:fullperiod} wegfällt; (b) durch Vertauschen der Summen ($k\leq s$). Anschaulich hebt
+$\Delta\varphi_{\ell-s}$ alle Phasen $\varphi_{\ell-k}$ mit $k\leq s$ an, also eine Stufe in der Restphase
+über das Band; $v_s(q)$ ist die DFT dieser Stufe.
+
+\paragraph{Mittlere Leistung von $G_\ell(q)$.} $v_s(q)$ ist eine geometrische Reihe mit $s+M+1$
+Gliedern:
+\begin{equation}
+|v_s(q)|=\frac{1}{\Ncd}\,\frac{|\sin(\pi q(s+M+1)/\Ncd)|}{|\sin(\pi q/\Ncd)|}.
+\label{eq:vabs}
+\end{equation}
+\begin{align}
+\E\{|G_\ell(q)|^2\}&\overset{(a)}{=}\sph\sum_{s=-M}^{M-1}|v_s(q)|^2\\
+&\overset{(b)}{=}\frac{\sph}{\Ncd^2\sin^2(\pi q/\Ncd)}\sum_{s=-M}^{M-1}\sin^2\!\Big(\frac{\pi q(s+M+1)}{\Ncd}\Big)\\
+&\overset{(c)}{=}\frac{\sph}{\Ncd^2\sin^2(\pi q/\Ncd)}\cdot\frac{\Ncd}{2}\\
+&\overset{(d)}{=}\frac{\sph}{2\Ncd\sin^2(\pi q/\Ncd)}
+\label{eq:EG2}\\
+&\overset{(e)}{\approx}\frac{\sph\,\Ncd}{2\pi^2q^2}.
+\label{eq:EG2approx}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:Gincr} mit (A3); (b) aus~\eqref{eq:vabs}; (c) daraus, dass $s+M+1$ die Werte
+$1,\dots,\Ncd-1$ durchläuft, zusammen mit dem Wert null eine volle Periode, über die $\sin^2$ im Mittel
+$1/2$ ist; (d) durch Kürzen; (e) aus $\sin x\approx x$ für $|q|\ll\Ncd$.
+
+\noindent Mit der Summenformel $\sum_{q=1}^{\Ncd-1}\sin^{-2}(\pi q/\Ncd)=(\Ncd^2-1)/3$ ergibt die Summe
+von~\eqref{eq:EG2} über alle $q\neq0$ genau $\E\{\sE{\ell}\}=\sph(\Ncd^2-1)/(6\Ncd)$, wie es nach
+\eqref{eq:parseval} sein muss. Normiert ist
+\begin{equation}
+\frac{\E\{|G_\ell(q)|^2\}}{\E\{\sE{\ell}\}}=\frac{3}{(\Ncd^2-1)\sin^2(\pi q/\Ncd)}\approx\frac{3}{\pi^2q^2}.
+\label{eq:share}
+\end{equation}
+Auf $|q|=1$ entfallen $6/\pi^2\approx61\,\%$, auf $|q|\leq2$ etwa $76\,\%$, auf $|q|\leq5$ etwa
+$89\,\%$. \emph{Das Gewicht sitzt auf wenigen direkten Nachbarn.}
+
+\paragraph{Pseudovarianz.} Für das vierte Moment brauchen wir auch $\E\{G_\ell(q)^2\}$. Aus
+\eqref{eq:Gincr} mit (A3):
+\begin{equation}
+\E\{G_\ell(q)^2\}=\sph\sum_{s=-M}^{M-1}v_s(q)^2.
+\end{equation}
+Die geometrische Reihe gibt mit $z:=s+M+1\in\{1,\dots,\Ncd-1\}$
+\begin{equation}
+v_s(q)=\frac{e^{-\jj2\pi qM/\Ncd}}{\Ncd}\cdot\frac{e^{\jj2\pi qz/\Ncd}-1}{e^{\jj2\pi q/\Ncd}-1}.
+\end{equation}
+Weiter ist
+\begin{equation}
+\sum_{z=1}^{\Ncd-1}\big(e^{\jj2\pi qz/\Ncd}-1\big)^2=\Ncd,
+\end{equation}
+denn nach dem Ausmultiplizieren und Ergänzen des verschwindenden Summanden $z=0$ summieren
+$e^{\jj4\pi qz/\Ncd}$ und $e^{\jj2\pi qz/\Ncd}$ über eine volle Periode zu null ($\Ncd$ ist ungerade,
+also $2q\not\equiv0$), und die Eins gibt $\Ncd$. Damit folgt
+\begin{equation}
+|\E\{G_\ell(q)^2\}|=\frac{\sph}{4\Ncd\sin^2(\pi q/\Ncd)}=\frac12\,\E\{|G_\ell(q)|^2\}.
+\label{eq:pseudo}
+\end{equation}
+
+\paragraph{Viertes Moment von $G_\ell(q)$.} $G_\ell(q)$ ist nach~\eqref{eq:Gincr} linear in gaußschen
+Inkrementen, also komplex gaußsch (nicht zirkulär). Nach dem Satz von Isserlis gilt
+\begin{align}
+\E\{|G_\ell(q)|^4\}&=2\,\E\{|G_\ell(q)|^2\}^2+|\E\{G_\ell(q)^2\}|^2\\
+&\overset{(a)}{=}\tfrac94\,\E\{|G_\ell(q)|^2\}^2.
+\label{eq:EG4}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:pseudo}.
+
+\paragraph{Summe über $q$.}
+\begin{align}
+\E\Big\{\sum_q|G_\ell(q)|^4\Big\}&\overset{(a)}{=}\frac94\sum_{q\neq0}\E\{|G_\ell(q)|^2\}^2\\
+&\overset{(b)}{=}\frac94\cdot\frac{\sigma^4_{\mathrm{ph}}}{4\Ncd^2}\sum_{q=1}^{\Ncd-1}\frac{1}{\sin^4(\pi q/\Ncd)}\\
+&\overset{(c)}{=}\frac94\cdot\frac{\sigma^4_{\mathrm{ph}}}{4\Ncd^2}\cdot\frac{(\Ncd^2-1)(\Ncd^2+11)}{45}\\
+&\overset{(d)}{=}\sigma^4_{\mathrm{ph}}\,\frac{(\Ncd^2-1)(\Ncd^2+11)}{80\,\Ncd^2}.
+\label{eq:sumG4}
+\end{align}
+Dabei folgt (a) aus~\eqref{eq:EG4}; (b) aus~\eqref{eq:EG2}; (c) aus der Summenformel
+$\sum_{q=1}^{n-1}\sin^{-4}(\pi q/n)=(n^2-1)(n^2+11)/45$; (d) durch Zusammenfassen.
+
+\paragraph{Vergleich mit $R(0)$.} Mittelwert und Varianz von $\sE{\ell}$ für CPR stehen in Sec.~VI des
+Papers. Damit
+\begin{align}
+R(0)&=\E\{\sE{\ell}\}^2+\Var\{\sE{\ell}\}\\
+&\overset{(a)}{=}\sigma^4_{\mathrm{ph}}\Big(\frac{(\Ncd^2-1)^2}{36\Ncd^2}+\frac{(\Ncd^2-1)(2\Ncd^2+7)}{90\Ncd^2}\Big)\\
+&\overset{(b)}{=}\sigma^4_{\mathrm{ph}}\,\frac{(\Ncd^2-1)(\Ncd^2+1)}{20\,\Ncd^2},
+\label{eq:R0}
+\end{align}
+mit (a) aus Sec.~VI und (b) durch Zusammenfassen. Das Verhältnis von~\eqref{eq:sumG4} zu~\eqref{eq:R0} ist
+\begin{equation}
+\frac{\E\{\sum_q|G_\ell(q)|^4\}}{R(0)}=\frac{\Ncd^2+11}{4(\Ncd^2+1)}\approx\frac14.
+\label{eq:ratio}
+\end{equation}
+Effektiv tragen also etwa vier Symbole zum Fehler bei.
+
+\paragraph{Höhe des weißen Anteils.} \eqref{eq:ratio} in~\eqref{eq:J0}:
+\begin{equation}
+\boxed{\;\frac{J(0)}{R(0)}=1+(\kappa_x-2)\,\frac{\Ncd^2+11}{4(\Ncd^2+1)}\approx1+\frac{\kappa_x-2}{4}.\;}
+\label{eq:J0cpr}
+\end{equation}
+\begin{center}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+& QPSK & 16QAM & 64QAM & gaußsche Symbole\\
+\midrule
+$\kappa_x$ & $1$ & $1.32$ & $1.381$ & $2$\\
+$J(0)/R(0)$ nach~\eqref{eq:J0cpr} & $0.75$ & $0.83$ & $0.845$ & $1$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Wie \texorpdfstring{$w_\ell$}{w} aussieht}
+\label{sec:w}
+
+\paragraph{Varianzen der beiden Terme.} Im Amplitudenterm von~\eqref{eq:wexplicit} sind die Summanden
+unabhängig mit Mittel null, und $\E\{(|x|^2-1)^2\}=\kappa_x-1$. Also
+\begin{equation}
+\Var\{\text{Amplitudenterm}\cond\}=(\kappa_x-1)\sum_q|G_\ell(q)|^4.
+\end{equation}
+Amplituden- und Kreuzterm sind unkorreliert, denn in jedem Produkt bleibt ein Symbol ungepaart oder es
+tritt $\E\{x^2\}=0$ auf. Mit $\Var\{w_\ell\cond\}=\sEq{\ell}+(\kappa_x-2)\sum_q|G_\ell(q)|^4$
+aus~\eqref{eq:Jcond1} und dem Hilfssatz folgt
+\begin{equation}
+\Var\{\text{Kreuzterm}\cond\}=\sEq{\ell}-\sum_q|G_\ell(q)|^4.
+\end{equation}
+Für CPR liefert der Kreuzterm also im Mittel etwa $3/4$ von $R(0)$, der Amplitudenterm
+$(\kappa_x-1)/4$ (bei QPSK null).
+
+\paragraph{Dominanter Teil.} Der größte Beitrag zum Kreuzterm kommt vom Paar $q=1$, $q'=-1$ und seinem
+Spiegelbild. Mit~\eqref{eq:sym} ist $G^*_\ell(-1)=G_\ell(1)$, also
+\begin{equation}
+\text{Kreuzterm}\approx2\operatorname{Re}\big\{x_{\ell-1}\,x_{\ell+1}^*\,G_\ell(1)^2\big\}.
+\end{equation}
+Die Beiträge des linken und des rechten Nachbarn überlagern sich je nach ihrer relativen Phase
+konstruktiv oder destruktiv. Diese Phase ist bei jedem Symbol neu. Daher springt $|e_\ell|^2$ von
+Symbol zu Symbol zwischen fast null und dem Mehrfachen von $\sE{\ell}$.
+
+\section{Ergebnis: die AKF mit Peak}
+
+Aus~\eqref{eq:psi} und~\eqref{eq:J0cpr} ist die Höhe bei $\dl=0$
+\begin{equation}
+\frac{\Psi(0)}{R(0)}=1+\frac{J(0)}{R(0)}\approx2+\frac{\kappa_x-2}{4}\qquad(\text{16QAM: }1.83).
+\end{equation}
+Für $\dl\neq0$ gibt~\eqref{eq:J} nur dann einen Beitrag, wenn ein Symbol in beiden Fehlern Gewicht hat.
+Nach~\eqref{eq:share} ist das nur für kleine $|\dl|$ der Fall. $R(\dl)$ ändert sich dagegen erst über
+$\Ncd$ Symbole. Abb.~\ref{fig:akf} und die Tabelle zeigen beides für CPR, 16QAM und $\Ncd=7309$
+(Terrestrial).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.52\textwidth,height=5.2cm,xmin=0,xmax=11000,ymin=0,ymax=2.1,
+  xlabel={Lag $\dl$ (Symbole)},ylabel={normiert auf $R(0)$},
+  legend style={font=\scriptsize,at={(0.98,0.98)},anchor=north east},
+  tick label style={font=\scriptsize},label style={font=\small},
+  scaled x ticks=false,xtick={0,3654,7308,10962},xticklabels={$0$,$M$,$N$,$1.5N$}]
+\addplot[thick,blue!70!black] coordinates {
+(0,1) (183,0.998) (365,0.9922) (548,0.9831) (731,0.9711) (914,0.9565) (1096,0.9398) (1279,0.9213)
+(1462,0.9014) (1644,0.8805) (1827,0.8588) (2010,0.8366) (2192,0.8144) (2375,0.7922) (2558,0.7703)
+(2741,0.7489) (2923,0.7284) (3106,0.7087) (3289,0.69) (3471,0.6726) (3654,0.6563) (3837,0.6413)
+(4019,0.6277) (4202,0.6154) (4385,0.6045) (4568,0.5949) (4750,0.5866) (4933,0.5796) (5116,0.5737)
+(5298,0.5688) (5481,0.565) (5664,0.5619) (5846,0.5597) (6029,0.5581) (6212,0.557) (6395,0.5563)
+(6577,0.5559) (6760,0.5557) (6943,0.5556) (7125,0.5556) (7308,0.5556) (10962,0.5556)};
+\addlegendentry{$R(\dl)/R(0)$}
+\addplot[only marks,mark=*,red!70!black,mark size=2pt] coordinates {(0,1.823)};
+\addlegendentry{$\Psi(0)/R(0)$, Kette}
+\addplot[only marks,mark=o,black,mark size=2.5pt] coordinates {(0,2)};
+\addlegendentry{TGN: $2$}
+\addplot[densely dashed,red!70!black] coordinates {(0,1) (0,1.823)};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.52\textwidth,height=5.2cm,xmin=0.3,xmax=12.7,ymin=-0.01,ymax=0.17,
+  xlabel={Lag $\dl$ (Symbole)},ylabel={$J(\dl)/R(0)$},ybar,bar width=4pt,
+  legend style={font=\scriptsize,at={(0.98,0.98)},anchor=north east},
+  tick label style={font=\scriptsize},label style={font=\small},xtick={1,2,...,12},
+  yticklabel style={/pgf/number format/fixed}]
+\addplot[fill=blue!40,draw=blue!70!black] coordinates {
+(1,0.1486) (2,0.0204) (3,0.0179) (4,0.0102) (5,0.0079) (6,0.0044) (7,0.0032) (8,-0.0005)
+(9,-0.0005) (10,-0.0030) (11,-0.0011) (12,-0.0023)};
+\addlegendentry{gemessen (Kette)}
+\addplot[only marks,mark=x,black,mark size=2.5pt] coordinates {
+(1,0.1562) (2,0.0263) (3,0.0210) (4,0.0099) (5,0.0071) (6,0.0050) (7,0.0045) (8,0.0027)
+(9,0.0027) (10,0.0022) (11,0.0015) (12,0.0012)};
+\addlegendentry{\eqref{eq:J} aus $G_\ell$}
+\end{axis}
+\end{tikzpicture}
+\caption{Oben: AKF der Fehlerleistung, $\Psi(\dl)=R(\dl)+J(\dl)$, normiert auf $R(0)$. $R(\dl)$ ist exakt
+(\texttt{calculate\_theoretical\_akf\_CPR.m}); bei $\dl=0$ sitzt der weiße Anteil $J(0)=0.82\,R(0)$
+darauf. Das TGN-Modell hätte dort $2R(0)$. Unten: $J(\dl)$ für $\dl\geq1$, gemessen in der vollen Kette
+($10^6$ Symbole) und aus~\eqref{eq:J} mit $G_\ell$ aus den Phasenpfaden berechnet (ohne Fit). Ab
+$\dl\approx8$ liegt die Messung im Schätzrauschen.}
+\label{fig:akf}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+$\dl$ & $0$ & $1$ & $2$ & $3$ & $4$ & $5$ & $6$\\
+\midrule
+$J(\dl)/R(0)$, Kette & $0.823$ & $0.149$ & $0.020$ & $0.018$ & $0.010$ & $0.008$ & $0.004$\\
+$J(\dl)/R(0)$, \eqref{eq:J} & $0.827$ & $0.156$ & $0.026$ & $0.021$ & $0.010$ & $0.007$ & $0.005$\\
+$R(\dl)/R(0)$ & $1$ & $1.0000$ & $1.0000$ & $1.0000$ & $1.0000$ & $1.0000$ & $1.0000$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Der weiße Anteil fällt also innerhalb weniger Symbole ab, für $\dl\geq3$ etwa wie $1/\dl^2$. In einer
+AKF über tausende Lags bleibt davon nur der Punkt bei $\dl=0$: der Peak, den \texttt{xcorr} von
+$|e_\ell|^2$ zeigt.
+
+\section{Unterschied zum bisherigen Modell}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\textwidth}>{\raggedright\arraybackslash}p{0.27\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}@{}}
+\toprule
+Größe & TGN-Modell~\eqref{eq:tgn} & Kette (diese Herleitung)\\
+\midrule
+Datenmittel $\E\{|e_\ell|^2\cond\}$ & $\sE{\ell}$ & $\sE{\ell}$, exakt~\eqref{eq:datamean}\\
+$R(\dl)$ & gleich & gleich\\
+AKF der Fehlerleistung $\Psi(\dl)$ & $R(\dl)+R(0)\,\delta_{\dl,0}$ & $R(\dl)+J(\dl)$\\
+Höhe $J(0)/R(0)$ & $1$ & $1+(\kappa_x-2)/4$; 16QAM: $0.83$\\
+$J(\dl)$, $\dl\neq0$ & $0$ & $J(1)\approx0.15\,R(0)$, $J(2)\approx0.02\,R(0)$, \dots\\
+Korrelation der Fehler $\E\{e_\ell e_{\ell+\dl}^*\cond\}$ & $\sE{\ell}\,\delta_{\dl,0}$ & $\sum_qG_\ell(q)G^*_{\ell+\dl}(q+\dl)$~\eqref{eq:ecorr}\\
+Verteilung von $|e_\ell|^2/\sE{\ell}$ & $\mathrm{Exp}(1)$ & leichterer Rand; $10^{-4}$-Quantil $7.65$
+statt $9.21$ (CPR, 16QAM)\\
+$\sum_{\dl}J(\dl)$ (geht in Blockmittel ein) & $R(0)$ & $\approx1.25$--$1.3\,R(0)$ (Lags bis $12$)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{enumerate}
+\item \textbf{Was gleich bleibt.} Die mittlere Fehlerleistung bei fester Phase ist exakt $\sE{\ell}$
+\eqref{eq:datamean}. Damit sind $R(\dl)$ und alle Aussagen des Papers über $\sE{\ell}$ und
+$\bar\sigma^2_{\mathrm{EEPN},\ell}(B)$ (Sec.~VI, VII) nicht betroffen.
+\item \textbf{Der weiße Anteil steckt in beiden Modellen.} Im TGN-Modell ist $|n_\ell|^2=\sE{\ell}\cdot
+\mathrm{Exp}(1)$, also ebenfalls $\sE{\ell}$ plus eine Datenschwankung. Er fehlt nur in $R(\dl)$, weil
+$R(\dl)$ die AKF von $\sE{\ell}$ allein ist.
+\item \textbf{Wo das TGN-Modell vereinfacht: die Form der Datenschwankung.} App.~B des Papers begründet
+die Gauß-Annahme mit einer \glqq gewichteten Summe vieler unabhängiger Symbole\grqq\ (zentraler
+Grenzwertsatz). Nach~\eqref{eq:share} und~\eqref{eq:ratio} sind es effektiv nur etwa vier Symbole, $61\,\%$
+der Leistung kommt von den beiden direkten Nachbarn. Folgen:
+\begin{enumerate}
+\item Für QAM ($\kappa_x<2$) schwankt der Fehler weniger als gaußsch: Der Peak ist mit $J(0)=0.83\,R(0)$
+niedriger als im TGN-Modell, und $|e_\ell|^2/\sE{\ell}$ hat einen leichteren Rand als $\mathrm{Exp}(1)$.
+\item Benachbarte Fehler sind bei fester Phase korreliert, weil sie Symbole teilen. Das TGN-Modell nimmt
+$n_\ell$ unabhängig über $\ell$ an; in der Kette ist $J(\dl)$ für $|\dl|\leq$ einige Symbole ungleich null.
+\end{enumerate}
+\item \textbf{Folgen für Blockmittel.} Über einen Block der Länge $B$ geht der weiße Anteil mit
+$\approx\sum_{\dl}J(\dl)/B$ ein. In der Kette ist diese Summe wegen der Nachbarlags etwas größer als
+im TGN-Modell ($\approx1.25$--$1.3$ statt $1$ in Einheiten von $R(0)$). Für CPR und $B=500$ ist der
+Beitrag aber nur etwa $0.6\,\%$ der Varianz von $\bar\sigma^2_{\mathrm{EEPN},\ell}(B)$ und damit
+vernachlässigbar.
+\item \textbf{Die Aussage \glqq normalisiertes viertes Moment $1.96$\grqq} (Sec.~III/V des Papers) mischt
+zwei Effekte: die Schwankung von $\sE{\ell}$ innerhalb eines Blocks (erhöht das Moment) und die
+sub-gaußsche Datenschwankung (senkt es). Bei fester Phase ist das Moment nach~\eqref{eq:Jcond1} und
+dem Hilfssatz $2+(\kappa_x-2)\sum_q|G_\ell(q)|^4/\sEq{\ell}<2$ für QAM.
+\end{enumerate}
+In der Herleitung bleiben drei Näherungen: das All-pass-Modell (A4), die Kleinwinkelnäherung (b) und
+das Raster (f) in Abschnitt~\ref{sec:faltung}.
+
+\section{Numerische Prüfung}
+\begin{itemize}
+\item \eqref{eq:EG2}, \eqref{eq:pseudo}, \eqref{eq:sumG4}, \eqref{eq:R0} und die beiden Summenformeln:
+exakt bis auf Rundungsfehler ($10^{-12}$) für $\Ncd=101$ und $7309$ ($R(0)$ für $\Ncd=101$).
+\item \texttt{w\_realization.m} (CPR, 16QAM, $10^5$ Symbole): $\jj\sum_qx_{\ell-q}G_\ell(q)$ trifft den
+Fehler der Kette mit der komplexen Korrelation $0.987$; es bleiben $2.6\,\%$ der Fehlerleistung als
+Rest (Ursache nicht geklärt). Varianz von Amplituden- und Kreuzterm: $0.073$ und $0.803$ (in Einheiten
+von $R(0)$; vorhergesagt $0.080$ und $0.75$, kurzer Lauf).
+\item \texttt{white\_part\_lags.m} (CPR, 16QAM, $10^6$ Symbole): $J(\dl)$ wie in der Tabelle;
+$\E\{\sum_q|G_\ell(q)|^4\}/R(0)=0.255$ statt $0.25$.
+\end{itemize}
+
+\end{document}

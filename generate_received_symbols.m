@@ -23,7 +23,11 @@ function [Rx_symbols, Tx_symbols, Rx_phi, Rx_symbols_up] = generate_received_sym
     rrcFilter = rcosdesign(cfg.RRC_roll_off, cfg.RRC_span, cfg.oversampling_factor).';
     H_cd = exp(1j*pi*cfg.lambda^2/cfg.c_0*cfg.D_cd*cfg.fiber_length*cfg.f.^2).';
 
-    Tx_symbols = qammod(randi(cfg.mod_order, cfg.num_transmission_symbols, 1)-1, cfg.mod_order, "UnitAveragePower", true);
+    if isfield(cfg, 'Tx_symbols') && ~isempty(cfg.Tx_symbols)
+        Tx_symbols = cfg.Tx_symbols(:);     % optional: externally generated (e.g. shaped) symbols
+    else
+        Tx_symbols = qammod(randi(cfg.mod_order, cfg.num_transmission_symbols, 1)-1, cfg.mod_order, "UnitAveragePower", true);
+    end
     Tx_symbols_up = upsample(Tx_symbols, cfg.oversampling_factor);
     Tx_signal = conv(Tx_symbols_up, rrcFilter, 'same');
 

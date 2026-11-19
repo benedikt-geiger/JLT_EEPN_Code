@@ -34,7 +34,7 @@ addpath('..');
 
 %% Parameters
 N_CD = 40;        % toy chromatic-dispersion memory (even)
-AF_order = 3;      % polynomial order m for Case 3 (m=1 -> timing recovery)
+AF_order = 1;      % polynomial order m for Case 3 (m=1 -> timing recovery)
 
 cfg.CD_memory = N_CD;
 M = N_CD/2;
@@ -130,13 +130,15 @@ xlabel('index i'); ylabel('\lambda_i'); title('Case 1: LO phase cancellation');
 legend('derived', 'numeric (eig)', 'Location', 'best'); grid on;
 
 subplot(1,3,2);
-semilogy(1:numel(lambda_CPR_derived), lambda_CPR_derived, 'o-', ...
+semilogy(numel(lambda_CPR_derived):-1:1, lambda_CPR_derived, 'o-', ...
     1:numel(lambda_CPR_numeric), lambda_CPR_numeric, 'x--');
 xlabel('index i'); ylabel('\lambda_i'); title('Case 2: CPR');
 legend('derived', 'numeric (eig)', 'Location', 'best'); grid on;
 
+eigenvalue_offset = AF_order;
+
 subplot(1,3,3);
-semilogy(1:n_compare, lambda_AF_derived_top, 'o-', 1:n_compare, lambda_AF_numeric_top, 'x--');
+semilogy(1+eigenvalue_offset:n_compare+eigenvalue_offset, lambda_AF_derived_top, 'o-', 1+eigenvalue_offset:n_compare+eigenvalue_offset, lambda_AF_numeric_top, 'x--');
 xlabel('index i (top eigenvalues)'); ylabel('\lambda_i');
 title(sprintf('Case 3: Adaptive filtering (m=%d), asymptotic only', AF_order));
 legend('derived (asymptotic)', 'numeric (eig)', 'Location', 'best'); grid on;
