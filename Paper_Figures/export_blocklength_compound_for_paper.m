@@ -84,7 +84,7 @@ for c = 1:3
     cnt = sum(e2 > z.', 1).';
     sim = cnt/numel(e2);
     sim(cnt < min_hits) = nan;
-    th = compound_ccdf(z, lambda{c}, mu, cfg);
+    th = eepn.dist.compound_error_power_ccdf(z, lambda{c}, mu, cfg);
     out{c} = [z, sim, th];
     fprintf('%-5s mean|e|^2/E{sigma2} = %.3f, CCDF at 2/4: sim %.3g/%.3g, theory %.3g/%.3g\n', case_files{c}, ...
         mean(e2), interp1(z, sim, 2), interp1(z, sim, 4), interp1(z, th, 2), interp1(z, th, 4));
@@ -93,13 +93,11 @@ end
 %% Export
 if save_results
     for c = 1:3
-        fid = fopen(fullfile(data_dir, [case_files{c} '_ccdf_error_power.csv']), 'w');
-        fprintf(fid, 'PowerNorm,CCDF_sim,CCDF_theory\n');
-        fprintf(fid, '%.10g,%.10g,%.10g\n', out{c}.');
-        fclose(fid);
+        eepn.io.write_csv(fullfile(data_dir, [case_files{c} '_ccdf_error_power.csv']), ...
+                          'PowerNorm,CCDF_sim,CCDF_theory', out{c});
     end
     fid = fopen(fullfile(data_dir, 'run_parameters_compound.txt'), 'w');
-    fprintf(fid, 'script = experiments/export_blocklength_compound_for_paper.m\n');
+    fprintf(fid, 'script = Paper_Figures/export_blocklength_compound_for_paper.m\n');
     fprintf(fid, 'date = %s\n', char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')));
     fprintf(fid, 'system = Terrestrial, N_CD = %d, symbols = %g, MB-64QAM entropy %g bit, rng(11)\n', ...
         cfg.CD_memory+1, num_symbols, entropy_target);
@@ -109,27 +107,4 @@ if save_results
     fprintf('Exported to %s\n', data_dir);
 else
     fprintf('save_results = false: nothing written.\n');
-end
-
-%% Local functions
-function P = compound_ccdf(z, lambda, mu, cfg)
-%COMPOUND_CCDF Pr{|e|^2 > z mu} = E{exp(-z mu / S)}, S generalized chi-square
-%   (copied from compare_error_power_compound.m).
-    s = mu*logspace(-3, log10(30), 600);
-    F = zeros(size(s));
-    for k = 1:numel(s)
-        try
-            F(k) = 1 - calculate_theoretical_ccdf(s(k), lambda, cfg);
-        catch
-            F(k) = double(k > numel(s)/2);
-        end
-    end
-    F = min(max(F, 0), 1);
-    P = zeros(size(z));
-    for k = 1:numel(z)
-        x = z(k)*mu;
-        g = F.*(x./s).*exp(-x./s);
-        P(k) = 1 - trapz(log(s), g) - (1 - exp(-x/s(end)));
-    end
-    P(z <= 0) = 1;
 end

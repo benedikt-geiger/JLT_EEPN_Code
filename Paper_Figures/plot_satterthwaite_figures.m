@@ -25,6 +25,8 @@ if ~isempty(getenv('EEPN_SATT_FIG_DIR'))
     out_dir = getenv('EEPN_SATT_FIG_DIR');
 end
 vis = 'on'; if save_figures, vis = 'off'; end
+% Columns: PowerNorm,PDF_exact,CCDF_exact,PDF_satt_sum,CCDF_satt_sum,PDF_satt_conv,CCDF_satt_conv,PDF_awgn,CCDF_awgn
+read_case = @(name, mult, s) readmatrix(fullfile(data_dir, sprintf('satt_awgn_%s_B%g_s%g.csv', name, mult, s)), 'NumHeaderLines', 1);
 
 %% Figure 1: EEPN only, generalized chi-square vs. Satterthwaite
 cs = {'LO', 'CPR', 'TR'};
@@ -39,7 +41,7 @@ ytxt = 10.^(-3.1 - 0.55*(0:numel(mults)));
 for c = 1:numel(cs)
     ax = nexttile(tl); hold(ax, 'on'); set(ax, 'FontSize', 7, 'YScale', 'log');
     for j = 1:numel(mults)
-        T = read_case(data_dir, cs{c}, mults(j), 0);
+        T = read_case(cs{c}, mults(j), 0);
         h(j) = plot(ax, T(:, 1), T(:, 3), '-', 'Color', cols(j, :), 'LineWidth', 1.2);   % CCDF_exact
         plot(ax, T(:, 1), T(:, 5), '--', 'Color', cols(j, :), 'LineWidth', 1.0);          % CCDF_satt_sum
     end
@@ -69,7 +71,7 @@ s = 10;
 f2 = figure('Visible', vis, 'Units', 'inches', 'Position', [1 1 3.5 2.6], 'Color', 'w');
 tl = tiledlayout(f2, 1, 3, 'TileSpacing', 'tight', 'Padding', 'compact');
 for j = 1:numel(mults2)
-    T = read_case(data_dir, 'CPR', mults2(j), s);
+    T = read_case('CPR', mults2(j), s);
     ax = nexttile(tl); hold(ax, 'on'); set(ax, 'FontSize', 7, 'YScale', 'log');
     h1 = plot(ax, T(:, 1), T(:, 3), 'k-', 'LineWidth', 1.3);                             % exact
     h2 = plot(ax, T(:, 1), T(:, 5), '--', 'Color', [0.85 0.33 0.1], 'LineWidth', 1.2);  % Satterthwaite of the sum
@@ -92,9 +94,4 @@ if save_figures
     fprintf('Figures written to %s\n', out_dir);
 else
     fprintf('save_figures = false: nothing written (set EEPN_SATT_FIG_SAVE=1 to export).\n');
-end
-
-function T = read_case(data_dir, name, mult, s)
-%READ_CASE Columns: PowerNorm,PDF_exact,CCDF_exact,PDF_satt_sum,CCDF_satt_sum,PDF_satt_conv,CCDF_satt_conv,PDF_awgn,CCDF_awgn
-    T = readmatrix(fullfile(data_dir, sprintf('satt_awgn_%s_B%g_s%g.csv', name, mult, s)), 'NumHeaderLines', 1);
 end

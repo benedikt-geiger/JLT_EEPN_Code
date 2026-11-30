@@ -178,10 +178,10 @@ fprintf('Rule-of-thumb reliable CCDF depth (10/total_n): exact=%.3e, downsampled
 pooled_ccdf_exact = rep_exact.counts_above_total / rep_exact.total_n;
 pooled_ccdf_ds = rep_ds.counts_above_total / rep_ds.total_n;
 
-lo_exact = local_percentile(rep_exact.ccdf_matrix, 5);
-hi_exact = local_percentile(rep_exact.ccdf_matrix, 95);
-lo_ds = local_percentile(rep_ds.ccdf_matrix, 5);
-hi_ds = local_percentile(rep_ds.ccdf_matrix, 95);
+lo_exact = eepn.stats.percentile_across_runs(rep_exact.ccdf_matrix, 5);
+hi_exact = eepn.stats.percentile_across_runs(rep_exact.ccdf_matrix, 95);
+lo_ds = eepn.stats.percentile_across_runs(rep_ds.ccdf_matrix, 5);
+hi_ds = eepn.stats.percentile_across_runs(rep_ds.ccdf_matrix, 95);
 
 figure(); hold on;
 
@@ -252,7 +252,7 @@ function rep = run_streaming_replications(cfg_x, M, N_native, t_grid, seed_offse
         sigma_r = cfg_x.system_noise_power + EEPN_power(discard+1:end-discard);
         n_r = numel(sigma_r);
 
-        counts_above_r = local_counts_above(sigma_r, t_grid);
+        counts_above_r = eepn.stats.count_exceedances(sigma_r, t_grid);
         rep.ccdf_matrix(r, :) = (counts_above_r / n_r).';
 
         rep.counts_above_total = rep.counts_above_total + counts_above_r;
@@ -260,38 +260,4 @@ function rep = run_streaming_replications(cfg_x, M, N_native, t_grid, seed_offse
         rep.total_sum = rep.total_sum + sum(sigma_r);
         rep.total_sumsq = rep.total_sumsq + sum(sigma_r.^2);
     end
-end
-
-function counts_above = local_counts_above(samples, t_grid)
-%LOCAL_COUNTS_ABOVE Number of `samples` strictly greater than each
-%   threshold in t_grid. Same approach as
-%   compare_CPR_modes_deep_tail.m's local_counts_above (duplicated
-%   locally; see that file for the derivation).
-    s = sort(samples(:));
-    n = numel(s);
-
-    [s_unique, ia] = unique(s, 'last');
-    counts_le = interp1(s_unique, ia, t_grid, 'previous', 'extrap');
-    counts_le(t_grid < s_unique(1)) = 0;
-    counts_le(t_grid >= s_unique(end)) = n;
-
-    counts_above = n - counts_le;
-end
-
-function q = local_percentile(matrix, p)
-%LOCAL_PERCENTILE Column-wise percentile across rows (replications).
-%   Duplicated from plot_ccdf_with_ci.m / compare_CPR_modes_deep_tail.m
-%   (kept local rather than touching those shared files).
-    Mrows = size(matrix, 1);
-    s = sort(matrix, 1);
-    if Mrows == 1
-        q = s(:);
-        return;
-    end
-    rank = (p/100)*(Mrows-1) + 1;
-    lo_idx = min(max(floor(rank), 1), Mrows);
-    hi_idx = min(max(ceil(rank), 1), Mrows);
-    frac = rank - floor(rank);
-    q = s(lo_idx, :).*(1-frac) + s(hi_idx, :).*frac;
-    q = q(:);
 end

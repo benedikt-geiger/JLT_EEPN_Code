@@ -91,7 +91,7 @@ end
 tic;
 J_max = round(N_CD/4);                       % the DFT on the grid f_k is cyclic; J is negligible beyond (~1e-7 J(0))
 lags_J = unique([0:100, round(logspace(log10(101), log10(J_max), 30))]).';
-Q = orthonormal_polynomials(M, AF_order);
+Q = eepn.theory.orthonormal_polynomial_basis(N_CD, AF_order);
 k = (-M:M).';
 J = zeros(numel(lags_J), S_n);
 batch = 200;
@@ -100,13 +100,13 @@ for b = 1:ceil(num_J_windows/batch)
     phi = cumsum(sqrt(sigma2_ph)*randn(pos(end) + 2*N_CD, 1));
     T1 = phi(pos - k);                                           % N_CD x batch, row k+M+1 <-> phi_{l-k}
     r1 = cell(S_n, 1);
-    for s = 1:S_n, r1{s} = residual(T1, phi(pos).', order(s), Q); end
+    for s = 1:S_n, r1{s} = eepn.theory.residual_phase(T1, phi(pos).', order(s), Q); end
     for il = 1:numel(lags_J)
         d = lags_J(il);
         T2 = phi(pos + d - k);
         ex = exp(-1j*2*pi*k*d/N_CD).'/N_CD;
         for s = 1:S_n
-            r2 = residual(T2, phi(pos + d).', order(s), Q);
+            r2 = eepn.theory.residual_phase(T2, phi(pos + d).', order(s), Q);
             J(il, s) = J(il, s) + sum(abs(ex*(r1{s}.*r2)).^2);
         end
     end
@@ -163,8 +163,8 @@ R_sim = mean(raw_sim, 3); R_ci = 1.96*std(raw_sim, 0, 3)/sqrt(num_runs);
 Jfull = interp1(lags_J, J, (0:N).', 'pchip', 0);
 SC_w = zeros(nfft/2+1, S_n); SJ_w = SC_w;
 for s = 1:S_n
-    SC_w(:, s) = psd_grid(C(:, s), nfft, T_sym);
-    SJ_w(:, s) = psd_grid(Jfull(:, s), nfft, T_sym);
+    SC_w(:, s) = eepn.theory.psd_on_fft_grid(C(:, s), nfft, T_sym);
+    SJ_w(:, s) = eepn.theory.psd_on_fft_grid(Jfull(:, s), nfft, T_sym);
 end
 edges = logspace(-2, log10(N_CD/2), 150); xw = nu_w*tau_CD;
 x_sim = sqrt(edges(1:end-1).*edges(2:end)).'; S_simb = nan(numel(x_sim), S_n); SC = S_simb; SJ = S_simb;
@@ -195,20 +195,20 @@ if save_results
     n_lo = mu(1)^2;                      % E_LO^2
     psd_lo = mu(1)^2*tau_CD;             % E_LO^2 tau_CD
     for s = 1:S_n
-        write_csv(fullfile(out_dir, [schemes{s} '_acf_lonorm.csv']), ...
-            {'Lag', 'R_theory', 'RminusJ_theory', 'Plateau', 'R_sim', 'R_sim_lo', 'R_sim_hi'}, ...
+        eepn.io.write_csv(fullfile(out_dir, [schemes{s} '_acf_lonorm.csv']), ...
+            'Lag,R_theory,RminusJ_theory,Plateau,R_sim,R_sim_lo,R_sim_hi', ...
             [lags_lin [R_th(:, s) RmJ_th(:, s) repmat(mu(s)^2, numel(lags_lin), 1) R_sim(:, s) R_sim(:, s) - R_ci(:, s) R_sim(:, s) + R_ci(:, s)]/n_lo]);
-        write_csv(fullfile(out_dir, [schemes{s} '_psd_lonorm_simulation.csv']), {'NormFrequency', 'NormPSD'}, [x_sim S_simb(:, s)/psd_lo]);
-        write_csv(fullfile(out_dir, [schemes{s} '_psd_lonorm_theory.csv']), {'NormFrequency', 'NormPSD', 'NormC', 'NormJ'}, ...
+        eepn.io.write_csv(fullfile(out_dir, [schemes{s} '_psd_lonorm_simulation.csv']), 'NormFrequency,NormPSD', [x_sim S_simb(:, s)/psd_lo]);
+        eepn.io.write_csv(fullfile(out_dir, [schemes{s} '_psd_lonorm_theory.csv']), 'NormFrequency,NormPSD,NormC,NormJ', ...
             [x_th (SC(:, s) + SJ(:, s))/psd_lo SC(:, s)/psd_lo SJ(:, s)/psd_lo]);
-        write_csv(fullfile(out_dir, [schemes{s} '_acf_simulation.csv']), {'Lag', 'NormACF'}, [lags_exp acf_simn(:, s)]);
-        write_csv(fullfile(out_dir, [schemes{s} '_acf_theory.csv']), {'Lag', 'NormACF', 'NormC', 'NormJ'}, ...
+        eepn.io.write_csv(fullfile(out_dir, [schemes{s} '_acf_simulation.csv']), 'Lag,NormACF', [lags_exp acf_simn(:, s)]);
+        eepn.io.write_csv(fullfile(out_dir, [schemes{s} '_acf_theory.csv']), 'Lag,NormACF,NormC,NormJ', ...
             [lags_th acf_th(:, s) Ct(:, s)/mu(s)^2 Jt(:, s)/mu(s)^2]);
-        write_csv(fullfile(out_dir, [schemes{s} '_raw_acf.csv']), ...
-            {'Lag', 'R_theory', 'RminusJ_theory', 'Plateau', 'R_sim', 'R_sim_lo', 'R_sim_hi'}, ...
+        eepn.io.write_csv(fullfile(out_dir, [schemes{s} '_raw_acf.csv']), ...
+            'Lag,R_theory,RminusJ_theory,Plateau,R_sim,R_sim_lo,R_sim_hi', ...
             [lags_lin R_th(:, s) RmJ_th(:, s) repmat(mu(s)^2, numel(lags_lin), 1) R_sim(:, s) R_sim(:, s) - R_ci(:, s) R_sim(:, s) + R_ci(:, s)]);
-        write_csv(fullfile(out_dir, [schemes{s} '_psd_simulation.csv']), {'NormFrequency', 'NormPSD'}, [x_sim S_simb(:, s)/psd_norm]);
-        write_csv(fullfile(out_dir, [schemes{s} '_psd_theory.csv']), {'NormFrequency', 'NormPSD', 'NormC', 'NormJ'}, ...
+        eepn.io.write_csv(fullfile(out_dir, [schemes{s} '_psd_simulation.csv']), 'NormFrequency,NormPSD', [x_sim S_simb(:, s)/psd_norm]);
+        eepn.io.write_csv(fullfile(out_dir, [schemes{s} '_psd_theory.csv']), 'NormFrequency,NormPSD,NormC,NormJ', ...
             [x_th (SC(:, s) + SJ(:, s))/psd_norm SC(:, s)/psd_norm SJ(:, s)/psd_norm]);
     end
     fid = fopen(fullfile(out_dir, 'run_parameters.txt'), 'w');
@@ -224,45 +224,4 @@ if save_results
     fprintf('Written to %s\n', out_dir);
 else
     fprintf('save_results = false: nothing written.\n');
-end
-
-%% Local functions
-function r = residual(T, phi_c, P, Q)
-%RESIDUAL Residual phase on the grid: LO-PC (P = NaN) subtracts phi_l, order P the LS fit.
-    if isnan(P)
-        r = T - phi_c;
-    else
-        Qp = Q(:, 1:P+1);
-        r = T - Qp*(Qp.'*T);
-    end
-end
-
-function Q = orthonormal_polynomials(M, P)
-    t = (-M:M).'/M;
-    L = zeros(2*M+1, P+1); L(:, 1) = 1;
-    if P >= 1, L(:, 2) = t; end
-    for r = 2:P, L(:, r+1) = ((2*r-1)*t.*L(:, r) - (r-1)*L(:, r-1))/r; end
-    [Q, ~] = qr(L, 0); Q = Q.*sign(sum(Q.*L, 1));
-end
-
-function S = psd_at(c, nu, T_sym)
-%PSD_AT Two-sided PSD per Hz from the covariance c(d), d = 0..N (zero beyond).
-    d = 1:numel(c)-1; S = zeros(size(nu));
-    for i0 = 1:200:numel(nu)
-        i = i0:min(i0+199, numel(nu));
-        S(i) = T_sym*(c(1) + 2*cos(2*pi*nu(i)*T_sym*d)*c(2:end));
-    end
-end
-
-function S = psd_grid(c, nfft, T_sym)
-%PSD_GRID Two-sided PSD per Hz on nu = (0..nfft/2)/(nfft T_sym) from c(d), d = 0..N (zero beyond).
-    F = fft([c(:); zeros(nfft - numel(c), 1)]);
-    S = T_sym*(2*real(F(1:nfft/2+1)) - c(1));
-end
-
-function write_csv(file, header, data)
-    fid = fopen(file, 'w');
-    fprintf(fid, '%s\n', strjoin(header, ','));
-    fprintf(fid, [repmat('%.6g,', 1, size(data, 2)-1) '%.6g\n'], data.');
-    fclose(fid);
 end

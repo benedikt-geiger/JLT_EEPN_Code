@@ -78,7 +78,7 @@ ccdf_awgn = zeros(num_cases, numel(x));
 ccdf_sigma = zeros(num_cases, numel(x));
 for c = 1:num_cases
     t0 = tic;
-    ccdf_compound(c, :) = compound_ccdf(x/mean_theory(c), lambda{c}, mean_theory(c), cfg);
+    ccdf_compound(c, :) = eepn.dist.compound_error_power_ccdf(x/mean_theory(c), lambda{c}, mean_theory(c), cfg);
     ccdf_awgn(c, :) = exp(-x/mean_theory(c));
     for k = 1:numel(x)                       % EEPN distortion power itself (generalized chi-square)
         try
@@ -129,11 +129,11 @@ end
 if save_results
     if ~exist(out_dir, 'dir'), mkdir(out_dir); end
     for c = 1:num_cases
-        local_write_csv(fullfile(out_dir, [cases{c} '_theory.csv']), 'PowerNorm,Compound,AWGN,GenChi2', ...
+        eepn.io.write_csv(fullfile(out_dir, [cases{c} '_theory.csv']), 'PowerNorm,Compound,AWGN,GenChi2', ...
             [xn.', ccdf_compound(c, :).', ccdf_awgn(c, :).', ccdf_sigma(c, :).']);
         if run_simulation
             ok = ccdf_shaped(c, :) > 0 & ccdf_uniform(c, :) > 0;
-            local_write_csv(fullfile(out_dir, [cases{c} '_simulation.csv']), 'PowerNorm,Shaped,Uniform', ...
+            eepn.io.write_csv(fullfile(out_dir, [cases{c} '_simulation.csv']), 'PowerNorm,Shaped,Uniform', ...
                 [xn(ok).', ccdf_shaped(c, ok).', ccdf_uniform(c, ok).']);
         end
     end
@@ -156,35 +156,4 @@ if save_results
     fprintf('Exported to %s\n', out_dir);
 else
     fprintf('save_results = false: nothing written (set EEPN_ERRCCDF_SAVE=1).\n');
-end
-
-%% Local functions
-function P = compound_ccdf(z, lambda, mu, cfg)
-%COMPOUND_CCDF Pr{|e|^2 > z mu} = E{exp(-z mu / S)}, S generalized chi-square.
-%   Integration by parts: E{exp(-x/S)} = 1 - int_0^inf F_S(s) x/s^2 exp(-x/s) ds,
-%   evaluated on a logarithmic grid in s; F_S from the saddlepoint CCDF.
-    s = mu*logspace(-3, log10(30), 600);
-    F = zeros(size(s));
-    for k = 1:numel(s)
-        try
-            F(k) = 1 - calculate_theoretical_ccdf(s(k), lambda, cfg);
-        catch
-            F(k) = double(k > numel(s)/2);   % saddlepoint failure only far in the tails
-        end
-    end
-    F = min(max(F, 0), 1);
-    P = zeros(size(z));
-    for k = 1:numel(z)
-        x = z(k)*mu;
-        g = F.*(x./s).*exp(-x./s);           % integrand in d(log s)
-        P(k) = 1 - trapz(log(s), g) - (1 - exp(-x/s(end)));   % F = 1 beyond s(end)
-    end
-    P(1) = 1;
-end
-
-function local_write_csv(path, header, data)
-    fid = fopen(path, 'w');
-    fprintf(fid, '%s\n', header);
-    fclose(fid);
-    writematrix(data, path, 'WriteMode', 'append');
 end

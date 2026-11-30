@@ -152,9 +152,9 @@ Beff_eig = nan(nC, nq);
 tail_ratio = nan(nC, nq);
 tic;
 for c = 1:nC
-    A_ds = build_A(cases{c}, N_ds);
+    A_ds = eepn.theory.gram_matrix(cases{c}, N_ds);
     for j = 1:nq
-        lam = clean_eigs(K_ds*eig(build_B_block(A_ds, N_ds, L_ds_q(j))));   % unscaled eigenvalues (without sigma_ph^2)
+        lam = eepn.theory.drop_zero_eigenvalues(K_ds*eig(eepn.theory.block_gram_matrix(A_ds, L_ds_q(j))));   % unscaled eigenvalues (without sigma_ph^2)
         Beff_eig(c, j) = sum(lam)^2/(2*sum(lam.^2));
         tail_ratio(c, j) = max(lam)*sum(lam)/sum(lam.^2);
         sigma2 = 2*pi*cfg.linewidth/cfg.symbol_rate;
@@ -192,12 +192,12 @@ end
 if save_results
     col = @(prefix) strjoin(cellfun(@(t) [prefix t], tags, 'UniformOutput', false), ',');
     for c = 1:nC
-        local_write_csv(fullfile(data_dir, [case_files{c} '_ccdf_satterthwaite.csv']), ['Power,PowerNorm,' col('CCDF_')], ...
+        eepn.io.write_csv(fullfile(data_dir, [case_files{c} '_ccdf_satterthwaite.csv']), ['Power,PowerNorm,' col('CCDF_')], ...
             [grid_power{c}, grid_norm{c}, ccdf_satt{c}]);
-        local_write_csv(fullfile(data_dir, [case_files{c} '_effective_blocklength.csv']), ...
+        eepn.io.write_csv(fullfile(data_dir, [case_files{c} '_effective_blocklength.csv']), ...
             'L,L_over_NCD,Beff,Beff_asymptote,Beff_AWGN', ...
             [L_dense(:), L_dense(:)/N_CD, Beff_dense(:, c), Beff_asym(:, c), L_dense(:)]);
-        local_write_csv(fullfile(data_dir, [case_files{c} '_effective_blocklength_sim.csv']), ...
+        eepn.io.write_csv(fullfile(data_dir, [case_files{c} '_effective_blocklength_sim.csv']), ...
             'L,L_over_NCD,Beff,Beff_lo,Beff_hi', Beff_sim{c});
     end
     rows = [];
@@ -206,7 +206,7 @@ if save_results
             rows = [rows; c, L_q(j), L_q(j)/N_CD, Beff_at(c, L_q(j)), Beff_eig(c, j), tail_ratio(c, j), squeeze(qerr(c, j, :)).']; %#ok<AGROW>
         end
     end
-    local_write_csv(fullfile(data_dir, 'satterthwaite_quantile_error.csv'), ...
+    eepn.io.write_csv(fullfile(data_dir, 'satterthwaite_quantile_error.csv'), ...
         ['Case,L,L_over_NCD,Beff,Beff_eig,TailRatio,' strjoin(arrayfun(@(p) sprintf('RelErr_%g', p), ccdf_levels, 'UniformOutput', false), ',')], rows);
 
     fid = fopen(fullfile(data_dir, 'run_parameters_satterthwaite.txt'), 'w');
@@ -238,48 +238,4 @@ function q = gx2_quantile(p, lam, cfg, m, s)
         hi = m + 2*(hi - m);
     end
     q = fzero(f, [lo, hi]);
-end
-
-function mu = clean_eigs(mu)
-%CLEAN_EIGS Drop numerically-zero/negative eigenvalues and return a column vector.
-    mu = mu(:);
-    mu = mu(mu > 1e-10*max(mu));
-end
-
-function A = build_A(kind, N)
-%BUILD_A Gram matrix A = H'*H/(N+1) on a window with N increments (as in export_blocklength_for_paper.m).
-    D = triu(ones(N+1, N));
-    switch kind
-        case 'LO'
-            Mh = N/2;
-            D_M = triu(ones(Mh));
-            H = [D_M, zeros(Mh); zeros(1, N); zeros(Mh), -D_M.'];
-        case 'CPR'
-            H = (eye(N+1) - ones(N+1)/(N+1)) * D;
-        case 'TR'
-            u = (0:N).'/N;
-            V = u.^(0:1);
-            H = (eye(N+1) - V*((V.'*V)\V.')) * D;
-        otherwise
-            error('Unknown case %s', kind);
-    end
-    A = (H.' * H)/(N + 1);
-end
-
-function B = build_B_block(A, N, L)
-%BUILD_B_BLOCK Block matrix (1/L)*sum_{r=0}^{L-1} S_r'*A*S_r (sec:statistics:block).
-    B = zeros(N+L-1);
-    for r = 0:L-1
-        B(r+1:r+N, r+1:r+N) = B(r+1:r+N, r+1:r+N) + A;
-    end
-    B = B/L;
-end
-
-function local_write_csv(path, header, data)
-%LOCAL_WRITE_CSV Comma-separated text file with a one-line header (nan stays "nan").
-    fid = fopen(path, 'w');
-    fprintf(fid, '%s\n', header);
-    format = [repmat('%.10g,', 1, size(data, 2)-1), '%.10g\n'];
-    fprintf(fid, format, data.');
-    fclose(fid);
 end

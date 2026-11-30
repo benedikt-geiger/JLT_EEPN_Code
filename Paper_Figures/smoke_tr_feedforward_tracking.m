@@ -87,7 +87,7 @@ nu_dense = logspace(log10(nu_tau_range(1)/tauCD*0.9),log10(nu_tau_range(2)/tauCD
 dnorm = nu_dense*tauCD;
 dbin = @(Sx) arrayfun(@(i) mean(Sx(dnorm>=edges(i) & dnorm<edges(i+1))),1:nbins);
 Sres = cell(4,2); Sth = cell(4,1);
-Strue = welch_bins(seg(b1true),win,nov,nfft,Rsym,tauCD,edges,ctr)/nrm;
+Strue = eepn.stats.log_binned_welch_psd(seg(b1true),win,nov,nfft,Rsym,tauCD,edges,ctr)/nrm;
 tags = [{'noTR'} psd_tag];
 Sth{1} = dbin(Sb1(nu_dense)).'/nrm;
 Sres{1,1} = Strue; Sres{1,2} = Strue;
@@ -95,7 +95,7 @@ for q = 1:3
     k = find(abs(cutoffs-psd_cut(q))<1);
     for m = [1 3]
         r = b1true - b1hat{k,m};
-        Sres{q+1,(m==3)+1} = welch_bins(seg(r),win,nov,nfft,Rsym,tauCD,edges,ctr)/nrm;
+        Sres{q+1,(m==3)+1} = eepn.stats.log_binned_welch_psd(seg(r),win,nov,nfft,Rsym,tauCD,edges,ctr)/nrm;
     end
     Sth{q+1} = dbin(Sb1(nu_dense).*(nu_dense>psd_cut(q))).'/nrm;
     Sth{q+1}(Sth{q+1}==0) = NaN;     % no theory below nu_TR
@@ -117,10 +117,10 @@ end
 if save_results
     outdir = getenv('EEPN_TRFF_DIR'); assert(~isempty(outdir)); if ~exist(outdir,'dir'), mkdir(outdir); end
     T = [cut_all(:) cut_all(:)*tauCD E Eth];
-    write_csv(fullfile(outdir,'tr_ff_sweep.csv'),'cutoff_Hz,nuTRtauCD,Enorm_genie,Enorm_data_aided,Enorm_blind,Enorm_theory',T);
-    write_csv(fullfile(outdir,'tr_ff_reference.csv'),'Enorm_CPR,Enorm_TR_genie_nolowpass',[Enorm_CPR Enorm_TRg0]);
+    eepn.io.write_csv(fullfile(outdir,'tr_ff_sweep.csv'),'cutoff_Hz,nuTRtauCD,Enorm_genie,Enorm_data_aided,Enorm_blind,Enorm_theory',T);
+    eepn.io.write_csv(fullfile(outdir,'tr_ff_reference.csv'),'Enorm_CPR,Enorm_TR_genie_nolowpass',[Enorm_CPR Enorm_TRg0]);
     for q = 1:4
-        write_csv(fullfile(outdir,sprintf('tr_ff_jitter_psd_%s.csv',tags{q})),'nutauCD,S_genie,S_blind,S_theory', ...
+        eepn.io.write_csv(fullfile(outdir,sprintf('tr_ff_jitter_psd_%s.csv',tags{q})),'nutauCD,S_genie,S_blind,S_theory', ...
             [ctr(:) Sres{q,1}(:) Sres{q,2}(:) Sth{q}(:)]);
     end
     fid = fopen(fullfile(outdir,'run_parameters.txt'),'w');
@@ -133,26 +133,4 @@ if save_results
         datestr(now),seed,Rsym,dnu,Ncd,tauCD,Nint,discard,norm_power,nfft,nbins,nu_tau_range(1),nu_tau_range(2));
     fclose(fid);
     fprintf('saved to %s\n',outdir);
-end
-
-function S = welch_bins(v,win,nov,nfft,Rsym,tauCD,edges,ctr)
-    [P,f] = pwelch(v,win,nov,nfft,Rsym,'centered');
-    f = f(:); P = P(:);
-    pos = f>0; fp = f(pos);
-    Pn = flipud(P(f<0));
-    n = min(numel(fp),numel(Pn));
-    Pf = (P(pos)); Pf = (Pf(1:n)+Pn(1:n))/2; nuN = fp(1:n)*tauCD;
-    nb = numel(ctr); S = nan(1,nb);
-    for i = 1:nb
-        s = nuN>=edges(i) & nuN<edges(i+1);
-        if any(s), S(i) = mean(Pf(s)); end
-    end
-    ok = ~isnan(S);
-    S(~ok) = exp(interp1(log(ctr(ok)),log(S(ok)),log(ctr(~ok)),'linear','extrap'));
-    S = S(:);
-end
-
-function write_csv(file,hdr,M)
-    fid = fopen(file,'w'); fprintf(fid,'%s\n',hdr); fclose(fid);
-    writematrix(M,file,'WriteMode','append');
 end

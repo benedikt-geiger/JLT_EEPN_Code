@@ -2,21 +2,27 @@
 
 ## Status
 
-MATLAB ist als Implementierungssprache vereinbart. Dieser Ordner enthält
-zunächst den Aufbauplan; ausführbare neue Simulationen folgen mit M1.
-Vorhandene Skripte und Notebooks in `../KnowledgeDataBase` sind Referenzen.
+MATLAB ist als Implementierungssprache vereinbart. Vorhandene Skripte und
+Notebooks in `../KnowledgeDataBase` sind Referenzen. Regeln für neuen Code
+stehen in `AGENTS.md` (gelten für Claude und Codex).
 
-## Vorgesehene Struktur
-
-Die folgenden Verzeichnisse werden bei Implementierung der jeweiligen Module
-angelegt:
+## Struktur
 
 ```text
 Code/
-  +eepn/          Wiederverwendbare Modell-, Empfänger- und Statistikfunktionen
-  configs/        Benannte Parametersätze mit Einheiten und Quellen
+  *.m             Signalkette, Empfänger und Modellleistung (calculate_*, CPR, timing_recovery, ...)
+  private/        Interne Hilfsfunktionen der Top-Level-Funktionen
+  +eepn/          Gemeinsame Funktionen der Skripte (Aufruf eepn.<ordner>.<funktion>)
+    +theory/      Modell, deterministisch: Gram-Matrizen, Eigenwerte, Polynom-Basis, ACF/PSD-Theorie
+    +dist/        Verteilungen aus Eigenwerten: CF -> PDF -> CCDF, Compound-CCDF, Quantile
+    +stats/       Auswertung simulierter Samples: Überschreitungen, Perzentile, ACF-Schätzung, Welch
+    +io/          Dateien schreiben
+    +rx/          Empfängerketten der Realisierung (blinde CPR, blinde Kompensation höherer Ordnung)
+    +sim/         Monte-Carlo-Replikationen, die die Bausteine kombinieren
+  Paper_Figures/  Skripte der Paper-Abbildungen (einzige Version, siehe Paper_Figures/README.md)
   experiments/    Einstiegspunkte für einzelne Forschungsfragen
-  tests/          Physikalische Grenzfälle und mathematische Konsistenzprüfungen
+  configs/        Benannte Parametersätze mit Einheiten und Quellen
+  tests/          matlab.unittest-Tests der +eepn-Funktionen: runtests('tests')
   results/        Laufbezogene Daten, Parameter und Metadaten
 ```
 

@@ -102,7 +102,7 @@ for r = 1:M
     sigma_r = discard(cfg.system_noise_power + EEPN_power);
     n_r = numel(sigma_r);
 
-    counts_above_r = local_counts_above(sigma_r, t_grid);
+    counts_above_r = eepn.stats.count_exceedances(sigma_r, t_grid);
     ccdf_matrix(r, :) = (counts_above_r / n_r).';
 
     counts_above_total = counts_above_total + counts_above_r;
@@ -141,8 +141,8 @@ fprintf('Rule-of-thumb reliable CCDF depth (10/total_n): %.3e\n', min_reliable_c
 %% CCDF with confidence band across independent replications
 pooled_ccdf = counts_above_total / total_n;
 
-lo = local_percentile(ccdf_matrix, 5);
-hi = local_percentile(ccdf_matrix, 95);
+lo = eepn.stats.percentile_across_runs(ccdf_matrix, 5);
+hi = eepn.stats.percentile_across_runs(ccdf_matrix, 95);
 
 figure(); hold on;
 band_color = [0 0 0];
@@ -172,40 +172,3 @@ title(sprintf('CPR: Model vs. Theory CCDF, deep tail (M=%d independent replicati
 grid on;
 
 %% Local functions (streaming counting/percentile helpers)
-function counts_above = local_counts_above(samples, t_grid)
-%LOCAL_COUNTS_ABOVE Number of `samples` strictly greater than each
-%   threshold in t_grid, i.e. P(X > t)*numel(samples) without dividing.
-%   Same sort + step-function-interpolation approach as
-%   plot_ccdf_with_ci.m's local_ccdf, adapted to return raw counts
-%   (so callers can accumulate them across replications before dividing
-%   by the pooled total) instead of a fraction of a single sample set.
-    s = sort(samples(:));
-    n = numel(s);
-
-    [s_unique, ia] = unique(s, 'last');   % ia(k) = cumulative count of s <= s_unique(k)
-    counts_le = interp1(s_unique, ia, t_grid, 'previous', 'extrap');
-    counts_le(t_grid < s_unique(1)) = 0;
-    counts_le(t_grid >= s_unique(end)) = n;
-
-    counts_above = n - counts_le;
-end
-
-function q = local_percentile(matrix, p)
-%LOCAL_PERCENTILE Column-wise percentile across rows (replications), via
-%   linear interpolation between order statistics. Duplicated from
-%   plot_ccdf_with_ci.m (kept local rather than touching that shared
-%   file, which other compare_*_statistical.m scripts still depend on
-%   with the whole-sample-array interface).
-    Mrows = size(matrix, 1);
-    s = sort(matrix, 1);
-    if Mrows == 1
-        q = s(:);
-        return;
-    end
-    rank = (p/100)*(Mrows-1) + 1;   % 1-based fractional rank
-    lo_idx = min(max(floor(rank), 1), Mrows);
-    hi_idx = min(max(ceil(rank), 1), Mrows);
-    frac = rank - floor(rank);
-    q = s(lo_idx, :).*(1-frac) + s(hi_idx, :).*frac;
-    q = q(:);
-end

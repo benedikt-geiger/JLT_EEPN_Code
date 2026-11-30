@@ -119,7 +119,7 @@ for r = 1:M
     for s = 1:S
         t0 = tic;
         x = discard(schemes{s, 2}(Rx_phi, cfg_s{s}));
-        [raw(r, :, s), means(r, s)] = estimate_akf(x, lags);
+        [raw(r, :, s), means(r, s)] = eepn.stats.autocorrelation_estimate(x, lags);
         t_scheme(s) = t_scheme(s) + toc(t0);
     end
 end
@@ -132,7 +132,7 @@ plateau = lags >= N;
 agg = cell(S, 1);
 fprintf('\n%-12s %10s %10s %10s %10s %10s\n', 'scheme', 'mean', 'C(0)', 'plateau', 'rms AKF', 'max|z|');
 for s = 1:S
-    agg{s} = aggregate_akf(raw(:, :, s), means(:, s));
+    agg{s} = eepn.stats.aggregate_autocorrelation_runs(raw(:, :, s), means(:, s));
     a = agg{s};
     C0_th = akf_th(s, 1) - mu_th(s)^2;
     z = (a.raw_mean - akf_th(s, :))./a.raw_se;
@@ -202,33 +202,6 @@ else
 end
 
 %% Local functions
-function [akf, m] = estimate_akf(x, lags)
-%ESTIMATE_AKF Raw AKF estimate mean(x(l)*x(l+d)) over all overlapping
-%   pairs for each lag d, plus the sample mean m.
-    x = x(:);
-    akf = zeros(1, numel(lags));
-    for k = 1:numel(lags)
-        d = lags(k);
-        akf(k) = (x(1+d:end)'*x(1:end-d))/(numel(x) - d);
-    end
-    m = mean(x);
-end
-
-function s = aggregate_akf(raw, means)
-%AGGREGATE_AKF Mean and 95% t-confidence band over replications for the
-%   raw AKF; rho from per-run centered autocovariances (see
-%   compare_CPR_AKF.m for why per-run centering is used).
-    M = size(raw, 1);
-    tq = tinv(0.975, M-1);
-    cov_r = raw - means.^2;
-    s.pooled_mean = mean(means);
-    s.raw_mean = mean(raw, 1);
-    s.raw_se = std(raw, 0, 1)/sqrt(M);
-    s.raw_ci = tq*s.raw_se;
-    s.cov_mean = mean(cov_r, 1);
-    s.rho_mean = mean(cov_r./cov_r(:, 1), 1);
-end
-
 function phi = brute_force_akf(scheme, N, m, lags)
 %BRUTE_FORCE_AKF phi(D)/sigma^4 from the explicit residual maps of
 %   09_derivation.tex and Satz 1 of akf_derivations.tex.

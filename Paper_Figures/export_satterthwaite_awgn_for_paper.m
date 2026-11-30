@@ -75,16 +75,17 @@ for c = 1:numel(cases)
     % B_eff = 8.75 instead of 9.89 for a single symbol, N_ds = 208 gives 9.81) and skips B = 64 N_CD.
     if strcmp(cases{c}, 'AF')
         N_ds = N_ds_AF; mults_c = B_multipliers(B_multipliers <= 16);
+        A_ds = eepn.theory.gram_matrix('order', N_ds, AF_order);
     else
         N_ds = N_ds_main; mults_c = B_multipliers;
+        A_ds = eepn.theory.gram_matrix(cases{c}, N_ds);
     end
     n_ds = N_ds + 1; K_ds = N_CD/n_ds;
     B_ds_list = max(round(mults_c*n_ds), 1);
     B_list = round(K_ds*B_ds_list);
-    A_ds = build_A(cases{c}, N_ds, AF_order);
     for j = 1:numel(B_list)
         B = B_list(j);
-        w = clean_eigs(K_ds*eig(build_B_block(A_ds, N_ds, B_ds_list(j))));   % units of sigma_ph^2
+        w = eepn.theory.drop_zero_eigenvalues(K_ds*eig(eepn.theory.block_gram_matrix(A_ds, B_ds_list(j))));   % units of sigma_ph^2
         m = sum(w); v = 2*sum(w.^2);
         Beff = m^2/v;
         beff_rows = [beff_rows; c, mults_c(j), B, Beff]; %#ok<AGROW>
@@ -95,37 +96,32 @@ for c = 1:numel(cases)
             sd = sqrt(k2);
             x0 = max(0, k1 - 10*sd);
             x1 = k1 + 45*sqrt(v) + 10*sd;
-            dx = (x1 - x0)/n_fft;
-            x = x0 + (0:n_fft-1).'*dx;
-            t = ((0:n_fft-1).' - n_fft/2)*(2*pi/(n_fft*dx));
+            [x, t, dx] = eepn.dist.inversion_grid(x0, x1, n_fft);
 
             logcf_awgn = 0;
             if s > 0
                 logcf_awgn = -B*log(1 - 1i*(sig2/B)*t);
             end
-            logcf_x = zeros(size(t));
-            for i = 1:numel(w)
-                logcf_x = logcf_x - 0.5*log(1 - 2i*w(i)*t);
-            end
+            logcf_x = eepn.dist.generalized_chi2_log_cf(w, t);
             logcf_sattx = -Beff*log(1 - 1i*(m/Beff)*t);
-            pdf_exact = cf_to_pdf(logcf_x + logcf_awgn, t, x0, dx);
-            pdf_conv = cf_to_pdf(logcf_sattx + logcf_awgn, t, x0, dx);
+            pdf_exact = eepn.dist.pdf_from_log_characteristic_function(logcf_x + logcf_awgn, t, x0);
+            pdf_conv = eepn.dist.pdf_from_log_characteristic_function(logcf_sattx + logcf_awgn, t, x0);
 
             ks = k1^2/k2; th = k2/k1;           % Satterthwaite on the total
-            pdf_sum = gamma_pdf(x, ks, th);
+            pdf_sum = gampdf(x, ks, th);
             ccdf_sum = gammainc(x/th, ks, 'upper');
-            pdf_awgn = gamma_pdf(x, B, k1/B);
+            pdf_awgn = gampdf(x, B, k1/B);
             ccdf_awgn = gammainc(x/(k1/B), B, 'upper');
-            ccdf_exact = pdf_to_ccdf(pdf_exact, dx);
-            ccdf_conv = pdf_to_ccdf(pdf_conv, dx);
+            ccdf_exact = eepn.dist.ccdf_from_pdf(pdf_exact, dx);
+            ccdf_conv = eepn.dist.ccdf_from_pdf(pdf_conv, dx);
 
             % checks: mass and mean of the FFT inversion
             mass = sum(pdf_exact)*dx; mean_num = sum(x.*pdf_exact)*dx;
             % quantiles (excess over the mean, relative error of the approximations)
             for p = ccdf_levels
-                qe = interp_quantile(x, ccdf_exact, p);
-                qs = interp_quantile(x, ccdf_sum, p);
-                qc = interp_quantile(x, ccdf_conv, p);
+                qe = eepn.dist.quantile_from_ccdf(x, ccdf_exact, p);
+                qs = eepn.dist.quantile_from_ccdf(x, ccdf_sum, p);
+                qc = eepn.dist.quantile_from_ccdf(x, ccdf_conv, p);
                 qrows = [qrows; c, B/N_CD, s, p, (qe - k1)/k1, (qs - qe)/(qe - k1), (qc - qe)/(qe - k1)]; %#ok<AGROW>
             end
             fprintf('%-4s B=%3d N_CD  s=%3g  Beff_X=%8.2f  Beff_total=%9.2f  mass=%.6f  mean err=%.2e\n', ...
@@ -180,11 +176,11 @@ end
 if save_results
     for r = 1:numel(results)
         R = results{r};
-        local_write_csv(fullfile(data_dir, sprintf('satt_awgn_%s_B%g_s%g.csv', R.case, R.mult, R.s)), ...
+        eepn.io.write_csv(fullfile(data_dir, sprintf('satt_awgn_%s_B%g_s%g.csv', R.case, R.mult, R.s)), ...
             'PowerNorm,PDF_exact,CCDF_exact,PDF_satt_sum,CCDF_satt_sum,PDF_satt_conv,CCDF_satt_conv,PDF_awgn,CCDF_awgn', R.data);
     end
-    local_write_csv(fullfile(data_dir, 'satt_beff.csv'), 'Case,B_over_NCD,B,Beff', beff_rows);
-    local_write_csv(fullfile(data_dir, 'satt_awgn_quantiles.csv'), ...
+    eepn.io.write_csv(fullfile(data_dir, 'satt_beff.csv'), 'Case,B_over_NCD,B,Beff', beff_rows);
+    eepn.io.write_csv(fullfile(data_dir, 'satt_awgn_quantiles.csv'), ...
         'Case,B_over_NCD,s,CCDF,ExcessOverMean,RelErrExcess_satt_sum,RelErrExcess_satt_conv', qrows);
     fid = fopen(fullfile(data_dir, 'run_parameters_satt_awgn.txt'), 'w');
     fprintf(fid, 'script = Code/Paper_Figures/export_satterthwaite_awgn_for_paper.m (cases LO, CPR, TR, AF with P = %d)\n', AF_order);
@@ -197,75 +193,4 @@ if save_results
     fprintf('Exported to %s\n', data_dir);
 else
     fprintf('\nsave_results = false: nothing written (set EEPN_SATT_AWGN_SAVE=1 to export).\n');
-end
-
-%% Local functions
-function p = cf_to_pdf(logcf, t, x0, dx)
-%CF_TO_PDF PDF on x = x0 + (0:n-1)*dx from the log characteristic function on the FFT grid t.
-    n = numel(t);
-    g = exp(logcf - 1i*t*x0);
-    p = real((t(2) - t(1))/(2*pi)*((-1).^(0:n-1).').*fft(g));
-    p = max(p, 0);
-end
-
-function c = pdf_to_ccdf(p, dx)
-    c = flipud(cumsum(flipud(p)))*dx;
-    c = min(c/c(1), 1);
-end
-
-function p = gamma_pdf(x, k, th)
-    p = zeros(size(x));
-    pos = x > 0;
-    p(pos) = exp((k-1)*log(x(pos)) - x(pos)/th - gammaln(k) - k*log(th));
-end
-
-function q = interp_quantile(x, ccdf, p)
-    i = find(ccdf >= p, 1, 'last');
-    if isempty(i) || i == numel(x), q = nan; return; end
-    q = x(i) + (x(i+1) - x(i))*(log(ccdf(i)) - log(p))/(log(ccdf(i)) - log(ccdf(i+1)));
-end
-
-function mu = clean_eigs(mu)
-    mu = mu(:);
-    mu = mu(mu > 1e-10*max(mu));
-end
-
-function A = build_A(kind, N, P)
-%BUILD_A Gram matrix A = H'*H/(N+1) on a window with N increments (as in export_satterthwaite_for_paper.m).
-    D = triu(ones(N+1, N));
-    switch kind
-        case 'LO'
-            Mh = N/2;
-            D_M = triu(ones(Mh));
-            H = [D_M, zeros(Mh); zeros(1, N); zeros(Mh), -D_M.'];
-        case 'CPR'
-            H = (eye(N+1) - ones(N+1)/(N+1)) * D;
-        case 'TR'
-            u = (0:N).'/N;
-            V = u.^(0:1);
-            H = (eye(N+1) - V*((V.'*V)\V.')) * D;
-        case 'AF'
-            u = (0:N).'/N - 0.5;
-            [Q, ~] = qr(u.^(0:P), 0);              % orthonormal basis of the polynomials of degree <= P
-            H = (eye(N+1) - Q*Q.') * D;
-        otherwise
-            error('Unknown case %s', kind);
-    end
-    A = (H.' * H)/(N + 1);
-end
-
-function B = build_B_block(A, N, L)
-    B = zeros(N+L-1);
-    for r = 0:L-1
-        B(r+1:r+N, r+1:r+N) = B(r+1:r+N, r+1:r+N) + A;
-    end
-    B = B/L;
-end
-
-function local_write_csv(path, header, data)
-    fid = fopen(path, 'w');
-    fprintf(fid, '%s\n', header);
-    format = [repmat('%.10g,', 1, size(data, 2)-1), '%.10g\n'];
-    fprintf(fid, format, data.');
-    fclose(fid);
 end

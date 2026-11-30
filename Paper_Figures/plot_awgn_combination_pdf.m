@@ -45,8 +45,8 @@ sigma2_awgn = cfg.system_noise_power;      % 10^(-SNR/10) at unit symbol power
 n_ds = N_ds + 1; K_ds = N_CD/n_ds; B_ds = max(1, round(B/K_ds));
 
 %% Theory
-A_ds = build_A_cpr(N_ds);
-w = sigma2_ph*clean_eigs(K_ds*eig(build_B_block(A_ds, N_ds, B_ds)));
+A_ds = eepn.theory.gram_matrix('CPR', N_ds);
+w = sigma2_ph*eepn.theory.drop_zero_eigenvalues(K_ds*eig(eepn.theory.block_gram_matrix(A_ds, B_ds)));
 m_eepn = sum(w); v_eepn = 2*sum(w.^2);
 m_exact = sigma2_ph*(N_CD^2 - 1)/(6*N_CD);
 fprintf('N_CD = %d, sigma2_ph = %.4e, B = %d (coarse B'' = %d, K = %.3f)\n', N_CD, sigma2_ph, B, B_ds, K_ds);
@@ -54,12 +54,13 @@ fprintf('E{sigma2_EEPN} = %.5e (coarse grid), %.5e (exact CPR); sigma2_AWGN = %.
 fprintf('std EEPN block = %.3e, std AWGN block = %.3e\n', sqrt(v_eepn), sigma2_awgn/sqrt(B));
 
 n_fft = 2^16;
-logcf_eepn = @(t) sum_logcf_chi2(w, t);
-logcf_awgn = @(t) -B*log(1 - 1i*(sigma2_awgn/B)*t);
 x_lo = 0; x_hi = m_eepn + sigma2_awgn + 40*sqrt(v_eepn);
-[x, pdf_eepn_th] = cf_pdf(logcf_eepn, x_lo, x_hi, n_fft);
-[~, pdf_awgn_th] = cf_pdf(logcf_awgn, x_lo, x_hi, n_fft);
-[~, pdf_both_th] = cf_pdf(@(t) logcf_eepn(t) + logcf_awgn(t), x_lo, x_hi, n_fft);
+[x, t] = eepn.dist.inversion_grid(x_lo, x_hi, n_fft);
+logcf_eepn = eepn.dist.generalized_chi2_log_cf(w, t);
+logcf_awgn = -B*log(1 - 1i*(sigma2_awgn/B)*t);
+pdf_eepn_th = eepn.dist.pdf_from_log_characteristic_function(logcf_eepn, t, x_lo);
+pdf_awgn_th = eepn.dist.pdf_from_log_characteristic_function(logcf_awgn, t, x_lo);
+pdf_both_th = eepn.dist.pdf_from_log_characteristic_function(logcf_eepn + logcf_awgn, t, x_lo);
 pdf_shift_th = interp1(x, pdf_eepn_th, x - sigma2_awgn, 'linear', 0);
 
 %% Simulation
@@ -125,7 +126,7 @@ if ~isempty(csv_dir)
     if ~isfolder(csv_dir), mkdir(csv_dir); end
     keep = max([pdf_awgn_th, pdf_eepn_th, pdf_both_th], [], 2) > ymax*1e-9;
     idx = find(keep); idx = idx(unique(round(linspace(1, numel(idx), 1500))));
-    write_csv(fullfile(csv_dir, 'awgn_pdf_theory.csv'), 'Power,PDF_awgn,PDF_eepn,PDF_both', ...
+    eepn.io.write_csv(fullfile(csv_dir, 'awgn_pdf_theory.csv'), 'Power,PDF_awgn,PDF_eepn,PDF_both', ...
         [x(idx), pdf_awgn_th(idx), pdf_eepn_th(idx), pdf_both_th(idx)]);
     kinds = {'awgn', 'eepn', 'both'};
     for i = 1:3
@@ -133,7 +134,7 @@ if ~isempty(csv_dir)
         edges = floor(min(data{i})/bw)*bw : bw : max(data{i}) + bw;
         [cnt, edges] = histcounts(data{i}, edges, 'Normalization', 'pdf');
         ctr = (edges(1:end-1) + edges(2:end))/2;
-        write_csv(fullfile(csv_dir, ['awgn_pdf_simulation_' kinds{i} '.csv']), 'Power,PDF', [ctr(cnt > 0).', cnt(cnt > 0).']);
+        eepn.io.write_csv(fullfile(csv_dir, ['awgn_pdf_simulation_' kinds{i} '.csv']), 'Power,PDF', [ctr(cnt > 0).', cnt(cnt > 0).']);
     end
     fid = fopen(fullfile(csv_dir, 'run_parameters.txt'), 'w');
     fprintf(fid, 'Code/Paper_Figures/plot_awgn_combination_pdf.m, %s\n', char(datetime('now')));
@@ -148,48 +149,4 @@ if save_results
     out_dir = fullfile(fileparts(mfilename('fullpath')), '..', '..', 'eepn_jlt_scratch_awgn_pdf', 'figures');
     exportgraphics(f, fullfile(out_dir, 'EEPN_AWGN_PDF.png'), 'Resolution', 300);
     fprintf('Saved %s\n', fullfile(out_dir, 'EEPN_AWGN_PDF.png'));
-end
-
-%% Local functions
-function write_csv(file, header, data)
-    fid = fopen(file, 'w');
-    fprintf(fid, '%s\n', header);
-    fprintf(fid, [repmat('%.8g,', 1, size(data, 2)-1) '%.8g\n'], data.');
-    fclose(fid);
-end
-
-function lc = sum_logcf_chi2(w, t)
-    lc = zeros(size(t));
-    for i = 1:numel(w)
-        lc = lc - 0.5*log(1 - 2i*w(i)*t);
-    end
-end
-
-function [x, p] = cf_pdf(logcf, x0, x1, n)
-%CF_PDF PDF on x = x0 + (0:n-1)*dx from the log characteristic function (FFT inversion).
-    dx = (x1 - x0)/n;
-    x = x0 + (0:n-1).'*dx;
-    t = ((0:n-1).' - n/2)*(2*pi/(n*dx));
-    g = exp(logcf(t) - 1i*t*x0);
-    p = real((t(2) - t(1))/(2*pi)*((-1).^(0:n-1).').*fft(g));
-    p = max(p, 0);
-end
-
-function mu = clean_eigs(mu)
-    mu = mu(:);
-    mu = mu(mu > 1e-10*max(mu));
-end
-
-function A = build_A_cpr(N)
-    D = triu(ones(N+1, N));
-    H = (eye(N+1) - ones(N+1)/(N+1))*D;
-    A = (H.'*H)/(N + 1);
-end
-
-function B = build_B_block(A, N, L)
-    B = zeros(N+L-1);
-    for r = 0:L-1
-        B(r+1:r+N, r+1:r+N) = B(r+1:r+N, r+1:r+N) + A;
-    end
-    B = B/L;
 end

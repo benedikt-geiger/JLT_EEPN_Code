@@ -83,20 +83,17 @@ curves = cell(size(cases, 1) + 1, 1);
 tic;
 w_case = cell(size(cases, 1), 1);
 for c = 1:size(cases, 1)
-    A_ds = build_A_order(cases{c, 2}, N_ds);
-    w = sigma2_ph*K_ds*clean_eigs(eig(build_B_block(A_ds, N_ds, B_ds)));   % absolute power
+    A_ds = eepn.theory.gram_matrix('order', N_ds, cases{c, 2});
+    w = sigma2_ph*K_ds*eepn.theory.drop_zero_eigenvalues(eig(eepn.theory.block_gram_matrix(A_ds, B_ds)));   % absolute power
     w_case{c} = w;
     E_theory = sigma2_ph*N_CD*(cases{c, 2} + 1)/(2*(2*cases{c, 2} + 1)*(2*cases{c, 2} + 3));
-    [curves{c}, q, chk] = block_snr_curve(w, sigma2_awgn, B, n_fft);
+    [curves{c}, q, chk] = eepn.dist.block_snr_curve(w, sigma2_awgn, B, n_fft);
     fprintf('%-4s mean EEPN = %.4e (closed form %.4e), mass = %.6f, mean err = %.2e\n', ...
         cases{c, 1}, sum(w), E_theory, chk(1), chk(2));
     summary(c, :) = [c, q];
 end
-% AWGN only
-x = linspace(sigma2_awgn*(1 - 10/sqrt(B)), sigma2_awgn*(1 + 10/sqrt(B)), 4000).';
-ccdf = gammainc(x/(sigma2_awgn/B), B, 'upper');
-summary(end, :) = [0, snr_awgn_dB, -10*log10(interp_quantile(x, ccdf, 1e-3)), -10*log10(interp_quantile(x, ccdf, 1e-4))];
-curves{end} = thin_curve(x, ccdf);
+[curves{end}, q] = eepn.dist.block_snr_curve([], sigma2_awgn, B, n_fft);   % AWGN only
+summary(end, :) = [0, q];
 fprintf('block SNR: %.1f s\n', toc);
 names = [cases(:, 1); {'AWGN'}];
 fprintf('\n%-5s %10s %10s %10s\n', 'case', 'mean SNR', 'SNR@1e-3', 'SNR@1e-4');
@@ -118,7 +115,7 @@ if ~isempty(sim_summary)
         c = find(strcmp(cases(:, 1), case_r));
         if isempty(c) || strcmp(S.mode(r), "genie"), continue; end
         sig2 = sigma2_awgn + S.excess_error_power(r);
-        [cv, q] = block_snr_curve(w_case{c}, sig2, B, n_fft);
+        [cv, q] = eepn.dist.block_snr_curve(w_case{c}, sig2, B, n_fft);
         shifted(end+1, :) = {sprintf('%s_%s', case_r, S.mode(r)), cv, q}; %#ok<SAGROW>
         fprintf('%-4s %-10s excess = %+.3e -> mean %.2f dB, 1e-3: %.2f dB\n', case_r, S.mode(r), ...
             S.excess_error_power(r), q(1), q(2));
@@ -128,18 +125,18 @@ end
 %% Export
 if save_results
     if ~exist(data_dir, 'dir'), mkdir(data_dir); end
-    local_write_csv(fullfile(data_dir, 'tracking_theory.csv'), 'nuTRtauCD,Enorm', [nu_tau, E_track]);
-    local_write_csv(fullfile(data_dir, 'order_theory.csv'), 'P,Enorm', [P_list, E_order]);
+    eepn.io.write_csv(fullfile(data_dir, 'tracking_theory.csv'), 'nuTRtauCD,Enorm', [nu_tau, E_track]);
+    eepn.io.write_csv(fullfile(data_dir, 'order_theory.csv'), 'P,Enorm', [P_list, E_order]);
     for c = 1:numel(names)
-        local_write_csv(fullfile(data_dir, sprintf('block_snr_%s.csv', names{c})), 'SNRdB,CDF', curves{c});
+        eepn.io.write_csv(fullfile(data_dir, sprintf('block_snr_%s.csv', names{c})), 'SNRdB,CDF', curves{c});
     end
-    local_write_csv(fullfile(data_dir, 'block_snr_summary.csv'), ...
+    eepn.io.write_csv(fullfile(data_dir, 'block_snr_summary.csv'), ...
         'case,meanSNRdB,SNRdB_1e-3,SNRdB_1e-4', summary);
     for r = 1:size(shifted, 1)
-        local_write_csv(fullfile(data_dir, sprintf('block_snr_%s_white.csv', shifted{r, 1})), 'SNRdB,CDF', shifted{r, 2});
+        eepn.io.write_csv(fullfile(data_dir, sprintf('block_snr_%s_white.csv', shifted{r, 1})), 'SNRdB,CDF', shifted{r, 2});
     end
     fid = fopen(fullfile(data_dir, 'run_parameters.txt'), 'w');
-    fprintf(fid, 'script = Code/experiments/export_realization_theory_for_paper.m\n');
+    fprintf(fid, 'script = Code/Paper_Figures/export_realization_theory_for_paper.m\n');
     fprintf(fid, 'date = %s\n', char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')));
     fprintf(fid, 'system = %s, N_CD = %d, sigma2_ph = %.6e, AWGN SNR = %.1f dB, B = %d\n', ...
         system_name, N_CD, sigma2_ph, snr_awgn_dB, B);
@@ -149,85 +146,4 @@ if save_results
     fprintf('Exported to %s\n', data_dir);
 else
     fprintf('\nsave_results = false: nothing written (set EEPN_REALIZATION_SAVE=1 to export).\n');
-end
-
-%% Local functions
-function [curve, q, chk] = block_snr_curve(w, sigma2_noise, B, n_fft)
-%BLOCK_SNR_CURVE Block SNR distribution of sum_i w_i chi2_1 + sigma2_noise/(2B) chi2_2B (eq:awgn:superposition)
-%by FFT inversion of the characteristic function. curve = [SNRdB, CDF]; q = [mean SNR, SNR at CDF 1e-3, 1e-4];
-%chk = [mass, relative mean error].
-    m = sum(w); v = 2*sum(w.^2);
-    k1 = m + sigma2_noise; k2 = v + sigma2_noise^2/B; sd = sqrt(k2);
-    x0 = max(0, k1 - 10*sd); x1 = k1 + 45*sqrt(v) + 10*sd;
-    dx = (x1 - x0)/n_fft;
-    x = x0 + (0:n_fft-1).'*dx;
-    t = ((0:n_fft-1).' - n_fft/2)*(2*pi/(n_fft*dx));
-    logcf = -B*log(1 - 1i*(sigma2_noise/B)*t);
-    for i = 1:numel(w)
-        logcf = logcf - 0.5*log(1 - 2i*w(i)*t);
-    end
-    pdf = cf_to_pdf(logcf, t, x0, dx);
-    ccdf = pdf_to_ccdf(pdf, dx);            % Pr{power > x} = Pr{SNR < -10log10 x}
-    chk = [sum(pdf)*dx, sum(x.*pdf)*dx/k1 - 1];
-    q = [-10*log10(k1), -10*log10(interp_quantile(x, ccdf, 1e-3)), -10*log10(interp_quantile(x, ccdf, 1e-4))];
-    curve = thin_curve(x, ccdf);
-end
-
-function A = build_A_order(P, N)
-%BUILD_A_ORDER Gram matrix H'*H/(N+1) for the compensation of order P (P = 0: CPR) on a window
-%with N increments, H = (I - Pi_P)*D with the least-squares projector onto polynomials of degree <= P.
-    D = triu(ones(N+1, N));
-    u = ((0:N).' - N/2)/(N + 1);
-    [Q, ~] = qr(u.^(0:P), 0);
-    H = D - Q*(Q.'*D);
-    A = (H.'*H)/(N + 1);
-end
-
-function B = build_B_block(A, N, L)
-    B = zeros(N+L-1);
-    for r = 0:L-1
-        B(r+1:r+N, r+1:r+N) = B(r+1:r+N, r+1:r+N) + A;
-    end
-    B = B/L;
-end
-
-function mu = clean_eigs(mu)
-    mu = real(mu);
-    mu(mu < 0) = 0;
-end
-
-function p = cf_to_pdf(logcf, t, x0, dx)
-    n = numel(t);
-    g = exp(logcf - 1i*t*x0);
-    p = real((t(2) - t(1))/(2*pi)*((-1).^(0:n-1).').*fft(g));
-    p = max(p, 0);
-end
-
-function c = pdf_to_ccdf(p, dx)
-    c = flipud(cumsum(flipud(p)))*dx;
-    c = min(c/c(1), 1);
-end
-
-function q = interp_quantile(x, ccdf, p)
-    idx = find(ccdf >= p, 1, 'last');
-    if isempty(idx) || idx >= numel(x)
-        q = NaN; return;
-    end
-    q = interp1(ccdf(idx:idx+1), x(idx:idx+1), p);
-end
-
-function d = thin_curve(x, ccdf)
-%THIN_CURVE Block SNR (dB) and CDF of the block SNR, CDF in [1e-8, 1 - 1e-6], about 600 points.
-    keep = find(ccdf > 1e-8 & ccdf < 1 - 1e-6);
-    keep = keep(unique(round(linspace(1, numel(keep), 600))));
-    d = [-10*log10(x(keep)), ccdf(keep)];
-    d = flipud(d);
-end
-
-function local_write_csv(path, header, data)
-    fid = fopen(path, 'w');
-    fprintf(fid, '%s\n', header);
-    format = [repmat('%.10g,', 1, size(data, 2)-1), '%.10g\n'];
-    fprintf(fid, format, data.');
-    fclose(fid);
 end

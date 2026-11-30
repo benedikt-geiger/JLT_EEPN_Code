@@ -106,7 +106,7 @@ win1 = hann(L1, 'periodic');
 win2 = hann(L2, 'periodic');
 
 %% Theory: order-p phase distortions
-Q = orthonormal_polynomials(M, P_max);     % N_CD x (P_max+1), psi_p(k) on k = -M..M
+Q = eepn.theory.orthonormal_polynomial_basis(N_CD, P_max);     % N_CD x (P_max+1), psi_p(k) on k = -M..M
 order_acf = zeros(N+1, P_max+1);           % Covariance at lags 0..N of eps^phi (p = 0) and z_p
 order_var = zeros(P_max+1, 1);
 for p = 0:P_max
@@ -149,11 +149,11 @@ assert(max(abs(sigma2_ph*trA./power_mean - 1)) < 1e-6, 'Variance profile and exa
 nu_th = (0:nfft_th/2).'*R_sym/nfft_th;
 S_order_th = zeros(numel(nu_th), P_max+1);
 for p = 0:P_max
-    S_order_th(:, p+1) = psd_from_acf(order_acf(:, p+1), nfft_th, R_sym);
+    S_order_th(:, p+1) = eepn.theory.psd_on_fft_grid(order_acf(:, p+1), nfft_th, 1/R_sym);
 end
 S_power_th = zeros(numel(nu_th), 4);
 for s = 1:4
-    S_power_th(:, s) = psd_from_acf(power_acf(:, s), nfft_th, R_sym);
+    S_power_th(:, s) = eepn.theory.psd_on_fft_grid(power_acf(:, s), nfft_th, 1/R_sym);
 end
 
 %% Checks of the theory (no simulation)
@@ -306,17 +306,17 @@ fprintf('\n--- Simulation / expected Welch theory, averaged over bands of nu*tau
 fprintf('%-34s %s\n', 'Quantity', band_head);
 for i = 1:numel(orders_shown)
     p = orders_shown(i);
-    S_ew = psd_from_acf(order_acf(:, p+1).*rho1, nfft1, R_sym);
+    S_ew = eepn.theory.psd_on_fft_grid(order_acf(:, p+1).*rho1, nfft1, 1/R_sym);
     fprintf('%-34s %s\n', sprintf('Order %d (level 1)', p), sprintf('%11.3f ', band_ratio(S_order_sim(:, i), S_ew, nu1)));
 end
 for s = 1:4
-    S_ew = psd_from_acf(power_acf(:, s).*rho1, nfft1, R_sym);
+    S_ew = eepn.theory.psd_on_fft_grid(power_acf(:, s).*rho1, nfft1, 1/R_sym);
     fprintf('%-34s %s\n', ['Power ' scheme_label{s} ' (level 1)'], sprintf('%11.3f ', band_ratio(S_power_sim(:, s), S_ew, nu1)));
 end
 fprintf('Level 2: |y-x|^2 against the model power of the SAME LO phase path plus the floor (path noise cancels),\n');
 fprintf('and the same-path model power against the theory (path noise only):\n');
 for s = 1:4
-    S_ew = psd_from_acf(power_acf(:, s).*rho2, nfft2, R_sym);
+    S_ew = eepn.theory.psd_on_fft_grid(power_acf(:, s).*rho2, nfft2, 1/R_sym);
     fprintf('%-34s %s\n', ['|y-x|^2/(same path + floor) ' schemes{s}], ...
         sprintf('%11.3f ', band_ratio(S_err_power(:, s), S_path_power(:, s) + floor_th(s), nu2)));
     fprintf('%-34s %s\n', ['same-path power/theory ' schemes{s}], sprintf('%11.3f ', band_ratio(S_path_power(:, s), S_ew, nu2)));
@@ -346,7 +346,7 @@ for s = 1:4
     else
         hf = nu2*tau_CD > 10 & nu2*tau_CD < 20;
     end
-    floor_sim = mean(S_err_power(hf, s) - psd_from_acf_at(power_acf(:, s), nu2(hf), R_sym));
+    floor_sim = mean(S_err_power(hf, s) - eepn.theory.psd_from_autocovariance(power_acf(:, s), nu2(hf), 1/R_sym));
     fprintf('%-12s sim %.3e /Hz, formula %.3e (ratio %.3f), i.i.d. TGN %.3e (ratio %.3f), S_power(0)/floor = %.1f dB\n', ...
         scheme_label{s}, floor_sim, floor_th(s), floor_sim/floor_th(s), ...
         floor_tgn(s), floor_sim/floor_tgn(s), 10*log10(S_power_th(1, s)/floor_th(s)));
@@ -476,23 +476,6 @@ legend(scheme_label, 'Location', 'south');
 title('Complex error over the signal band: simulation (solid), residual-phase variance profile (dashed)');
 
 %% Local functions
-function Q = orthonormal_polynomials(M, P)
-%ORTHONORMAL_POLYNOMIALS psi_p(k), k = -M..M, p = 0..P, orthonormal under the
-%unweighted sum, positive leading coefficient (QR of the Legendre polynomials,
-%well conditioned unlike monomials; same basis as calculate_theoretical_akf.m).
-    t = (-M:M).'/M;
-    L = zeros(2*M+1, P+1);
-    L(:, 1) = 1;
-    if P >= 1
-        L(:, 2) = t;
-    end
-    for r = 2:P
-        L(:, r+1) = ((2*r-1)*t.*L(:, r) - (r-1)*L(:, r-1))/r;
-    end
-    [Q, ~] = qr(L, 0);
-    Q = Q.*sign(sum(Q.*L, 1));
-end
-
 function b = increment_filter(psi, p, M)
 %INCREMENT_FILTER Weights of a zero-sum window functional on the N increments
 %of the window. Window weights w_k (k = -M..M) act on phi_{l+k}: for p >= 1
@@ -553,23 +536,6 @@ function r = residual_variance_profile(Qp)
     i = (1:n).';
     KQ = cumsum(i.*Qp, 1) + i.*(sum(Qp, 1) - cumsum(Qp, 1));    % K*Qp in O(n)
     r = i - 2*sum(Qp.*KQ, 2) + sum((Qp*(Qp.'*KQ)).*Qp, 2);
-end
-
-function S = psd_from_acf(c, nfft, R_sym)
-%PSD_FROM_ACF Two-sided PSD per Hz on nu = (0..nfft/2)*R_sym/nfft from a
-%covariance c(d), d = 0..N, that vanishes beyond N (requires nfft > 2N).
-    x = zeros(nfft, 1);
-    n = numel(c);
-    x(1:n) = c;
-    x(end-n+2:end) = flipud(c(2:end));
-    S = real(fft(x))/R_sym;
-    S = S(1:nfft/2+1);
-end
-
-function S = psd_from_acf_at(c, nu, R_sym)
-%PSD_FROM_ACF_AT Same as psd_from_acf, at arbitrary frequencies nu (Hz).
-    d = (1:numel(c)-1);
-    S = (c(1) + 2*cos(2*pi*nu(:)/R_sym*d)*c(2:end))/R_sym;
 end
 
 function rho = window_autocorrelation(w, max_lag)

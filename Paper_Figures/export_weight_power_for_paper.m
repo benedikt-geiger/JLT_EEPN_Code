@@ -50,7 +50,7 @@ fprintf('%s: N_CD = %d, %d windows\n', system_name, N_CD, num_windows);
 k = (-M:M).';
 q = 0:q_max;
 F = exp(1j*2*pi*k*q/N_CD)/N_CD;             % N_CD x (q_max+1)
-Q = orthonormal_polynomials(M, max(orders));
+Q = eepn.theory.orthonormal_polynomial_basis(N_CD, max(orders));
 P_all = zeros(q_max+1, numel(orders));      % sum of |Theta|^2
 total = zeros(1, numel(orders));            % sum of the full residual power (Parseval over all q)
 tic;
@@ -102,7 +102,7 @@ if save_results
     fprintf(fid, ['%d' repmat(',%.6g', 1, numel(orders)) '\n'], [q; norm_power.']);
     fclose(fid);
     fid = fopen(fullfile(out_dir, 'run_parameters.txt'), 'w');
-    fprintf(fid, 'Written by Code/experiments/export_weight_power_for_paper.m on %s\n', char(datetime('now')));
+    fprintf(fid, 'Written by Code/Paper_Figures/export_weight_power_for_paper.m on %s\n', char(datetime('now')));
     fprintf(fid, 'system = %s, N_CD = %d, linewidth = %g Hz, R_sym = %g Bd\n', system_name, N_CD, cfg.linewidth, cfg.symbol_rate);
     fprintf(fid, 'columns: q and E{|Theta_l(q)|^2}/(2 pi linewidth tau_CD) for LO-PC, P = 0, 1, 10 (genie-aided LS fit)\n');
     fprintf(fid, 'simulation: %d independent CD windows of the LO phase (model level), seed rng(1)\n', num_windows);
@@ -110,18 +110,4 @@ if save_results
     fprintf('Written to %s\n', out_dir);
 else
     fprintf('save_results = false: nothing written.\n');
-end
-
-%% Local functions
-function Q = orthonormal_polynomials(M, P)
-%ORTHONORMAL_POLYNOMIALS Unit-norm sampled psi_p, k = -M..M, p = 0..P (QR of Legendre polynomials).
-    t = (-M:M).'/M;
-    L = zeros(2*M+1, P+1);
-    L(:, 1) = 1;
-    L(:, 2) = t;
-    for r = 2:P
-        L(:, r+1) = ((2*r-1)*t.*L(:, r) - (r-1)*L(:, r-1))/r;
-    end
-    [Q, ~] = qr(L, 0);
-    Q = Q.*sign(sum(Q.*L, 1));
 end

@@ -19,10 +19,9 @@
 %
 %   CCDF calculation: like compare_CPR_modes_deep_tail.m, this avoids
 %   ecdf (slow and memory-heavy once sample counts run into the tens of
-%   millions -- it returns one point per unique sample). Instead a fixed
-%   threshold grid is evaluated once via a single sort + unique + interp1
-%   pass per curve (local_counts_above below, copied from
-%   compare_CPR_modes_deep_tail.m), whose output size is fixed
+%   millions -- it returns one point per unique sample). Instead the
+%   samples are counted once per curve on a fixed threshold grid
+%   (eepn.stats.count_exceedances), whose output size is fixed
 %   (NumGridPoints) regardless of the input sample count.
 %
 %   Smoothing: M independent TGN realizations (independent rng seeds, same
@@ -153,12 +152,12 @@ t_grid = logspace(log10(t_min), log10(t_max), NumGridPoints).';
 
 %% Eigenvalues of the downsampled block matrix B, per L (independent of
 %  the TGN realizations below, so computed once up front).
-A_ds = build_A_CPR(N_CD_ds);   % Same N_CD_ds reused for every L (only L_ds changes)
+A_ds = eepn.theory.gram_matrix('CPR', N_CD_ds);   % Same N_CD_ds reused for every L (only L_ds changes)
 
-mu_full_L1 = K_ds * eig(build_B_block(A_ds, N_CD_ds, 1));
+mu_full_L1 = K_ds * eig(eepn.theory.block_gram_matrix(A_ds, 1));
 mu_full_list = cell(1, numel(L_list));
 for i = 1:numel(L_list)
-    mu_full_list{i} = K_ds * eig(build_B_block(A_ds, N_CD_ds, L_ds_list(i)));
+    mu_full_list{i} = K_ds * eig(eepn.theory.block_gram_matrix(A_ds, L_ds_list(i)));
 end
 
 % Regression check of the downsampling alignment (see comment above):
@@ -194,7 +193,7 @@ for r = 1:M
     EEPN_power = EEPN_power(cfg.discard_symbols_analysis+1:end-cfg.discard_symbols_analysis);
     n_r = numel(EEPN_power);
 
-    counts_above_L1_total = counts_above_L1_total + local_counts_above(EEPN_power, t_grid);
+    counts_above_L1_total = counts_above_L1_total + eepn.stats.count_exceedances(EEPN_power, t_grid);
     n1_total = n1_total + n_r;
     sum_L1 = sum_L1 + sum(EEPN_power);
     sumsq_L1 = sumsq_L1 + sum(EEPN_power.^2);
@@ -226,7 +225,7 @@ var_emp = (sumsq_L1 - sum_L1^2/n1_total)/(n1_total-1);
 h1 = semilogy(t_grid, counts_above_L1_total/n1_total, 'LineWidth', 2);
 legend_labels{1} = sprintf('TGN model (L=1, N=%d)', n1_total);
 
-theory_counts = local_theory_counts_above(mu_full_L1, sigma2_LO_symbol_rate, cfg.system_noise_power, ...
+theory_counts = eepn.dist.generalized_chi2_exceedance_counts(mu_full_L1, sigma2_LO_symbol_rate, cfg.system_noise_power, ...
     numTheorySamples, t_grid, theoryChunkSize);
 semilogy(t_grid, theory_counts/numTheorySamples, '--', 'Color', h1.Color, 'LineWidth', 1.5);
 legend_labels{2} = 'Theory (eig, L=1)';
@@ -240,12 +239,12 @@ for i = 1:numel(L_list)
     pooled = blockAvg_pooled{i};
     nBlocks = numel(pooled);
 
-    counts_above = local_counts_above(pooled, t_grid);
+    counts_above = eepn.stats.count_exceedances(pooled, t_grid);
     h = semilogy(t_grid, counts_above/nBlocks, 'LineWidth', 2);
     legend_labels{2*i+1} = sprintf('L=%d (%.2gxCD, N=%d)', L, L_multipliers(i), nBlocks);
 
     mu_full = mu_full_list{i};
-    theory_counts = local_theory_counts_above(mu_full, sigma2_LO_symbol_rate, cfg.system_noise_power, ...
+    theory_counts = eepn.dist.generalized_chi2_exceedance_counts(mu_full, sigma2_LO_symbol_rate, cfg.system_noise_power, ...
         numTheorySamples, t_grid, theoryChunkSize);
     semilogy(t_grid, theory_counts/numTheorySamples, '--', 'Color', h.Color, 'LineWidth', 1.5);
     legend_labels{2*i+2} = sprintf('Theory (eig, L=%d)', L);
@@ -285,65 +284,3 @@ title(sprintf('Eigenvalue spectra of B (block-averaging matrix) per blocklength 
 grid on;
 
 %% Local functions
-function A = build_A_CPR(N)
-%BUILD_A_CPR Gram matrix A = H'*H/(N+1) for the CPR case, eq.
-%   app:derivation_CPR. Copied from compare_derived_vs_numerical_
-%   eigenvalues.m / compare_downsampled_eigenvalues.m's build_H_CPR
-%   (matches calculate_theoretical_eigenvalues_CPR.m to numerical
-%   precision, already regression-checked there).
-    D = triu(ones(N+1, N));
-    E = ones(N+1);
-    H = (eye(N+1) - E/(N+1)) * D;
-    A = (H.' * H) / (N + 1);
-end
-
-function B = build_B_block(A, N, L)
-%BUILD_B_BLOCK Gram matrix B for the L-averaged statistic, Tex_Code/
-%   tex_files/06_statistial_analysis.tex eq. (sec:statistics:block):
-%   B = (1/L) * sum_{r=0}^{L-1} S_r'*A*S_r, i.e. A embedded repeatedly
-%   along the diagonal of the (N+L-1)x(N+L-1) matrix B, shifted by one
-%   row/column each time.
-    B = zeros(N+L-1);
-    for r = 0:L-1
-        B(r+1:r+N, r+1:r+N) = B(r+1:r+N, r+1:r+N) + A;
-    end
-    B = B/L;
-end
-
-function counts_above = local_theory_counts_above(mu_full, sigma2, noise_power, numSamples, t_grid, chunkSize)
-%LOCAL_THEORY_COUNTS_ABOVE Streamed Monte Carlo counts-above-threshold
-%   for the generalized chi-square noise_power + sigma2*sum_q mu_full(q)*
-%   Y_q^2 (Y_q iid N(0,1)) -- no saddlepoint/analytic CCDF approximation,
-%   just sampling the (downsampled, rescaled) eigenvalue-weighted sum
-%   directly. Processed in chunks of at most chunkSize samples so peak
-%   memory stays bounded (~chunkSize*numel(mu_full) doubles) regardless
-%   of numSamples, same streaming idea as compare_CPR_modes_deep_tail.m.
-    counts_above = zeros(size(t_grid));
-    remaining = numSamples;
-    while remaining > 0
-        n_chunk = min(chunkSize, remaining);
-        Y2 = randn(n_chunk, numel(mu_full)).^2;
-        samples = noise_power + sigma2*(Y2*mu_full(:));
-        counts_above = counts_above + local_counts_above(samples, t_grid);
-        remaining = remaining - n_chunk;
-    end
-end
-
-function counts_above = local_counts_above(samples, t_grid)
-%LOCAL_COUNTS_ABOVE Number of `samples` strictly greater than each
-%   threshold in t_grid, i.e. P(X > t)*numel(samples) without dividing.
-%   Copied from compare_CPR_modes_deep_tail.m's local function of the
-%   same name: a single sort + step-function-interpolation pass, whose
-%   output size is fixed by numel(t_grid) regardless of numel(samples) --
-%   unlike ecdf, which returns one point per unique sample and becomes
-%   slow/memory-heavy once sample counts run into the tens of millions.
-    s = sort(samples(:));
-    n = numel(s);
-
-    [s_unique, ia] = unique(s, 'last');   % ia(k) = cumulative count of s <= s_unique(k)
-    counts_le = interp1(s_unique, ia, t_grid, 'previous', 'extrap');
-    counts_le(t_grid < s_unique(1)) = 0;
-    counts_le(t_grid >= s_unique(end)) = n;
-
-    counts_above = n - counts_le;
-end

@@ -166,13 +166,13 @@ for r = 1:M1
     Rx_phi = cumsum(Rx_delta_phi) + 2*pi*rand(1);
 
     x = discard(calculate_EEPN_distortion_power_CPR(Rx_phi, cfg));
-    [akf_raw1(r, :), mean1(r)] = estimate_akf(x, lags);
+    [akf_raw1(r, :), mean1(r)] = eepn.stats.autocorrelation_estimate(x, lags);
 end
 elapsed1 = toc;
 fprintf('Level 1: %d replications x %d symbols (%.1f s, %.2f s/replication)\n', ...
     M1, plan.T1, elapsed1, elapsed1/M1);
 
-agg1 = aggregate_akf(akf_raw1, mean1);
+agg1 = eepn.stats.aggregate_autocorrelation_runs(akf_raw1, mean1);
 
 %% Level 2: full signal chain, CPR 'phase_based', block-averaged error power
 M2 = plan.M2;
@@ -196,11 +196,11 @@ akf_raw2_model = zeros(M2, numel(lags));
 mean2_chain = zeros(M2, 1);
 mean2_model = zeros(M2, 1);
 for r = 1:M2
-    [akf_raw2_chain(r, :), mean2_chain(r)] = estimate_akf(rep.sigma_sim{r, 1}, lags);
-    [akf_raw2_model(r, :), mean2_model(r)] = estimate_akf(rep.sigma_model{r}, lags);
+    [akf_raw2_chain(r, :), mean2_chain(r)] = eepn.stats.autocorrelation_estimate(rep.sigma_sim{r, 1}, lags);
+    [akf_raw2_model(r, :), mean2_model(r)] = eepn.stats.autocorrelation_estimate(rep.sigma_model{r}, lags);
 end
-agg2_chain = aggregate_akf(akf_raw2_chain, mean2_chain);
-agg2_model = aggregate_akf(akf_raw2_model, mean2_model);
+agg2_chain = eepn.stats.aggregate_autocorrelation_runs(akf_raw2_chain, mean2_chain);
+agg2_model = eepn.stats.aggregate_autocorrelation_runs(akf_raw2_model, mean2_model);
 clear rep;
 
 %% Numbers: simulation vs. theory
@@ -311,43 +311,6 @@ else
 end
 
 %% Local functions
-function [akf, m] = estimate_akf(x, lags)
-%ESTIMATE_AKF Raw (not mean-removed) AKF estimate mean(x(l)*x(l+d)) over
-%   all N-d overlapping pairs for each lag d, plus the sample mean m.
-    x = x(:);
-    akf = zeros(1, numel(lags));
-    for k = 1:numel(lags)
-        d = lags(k);
-        akf(k) = (x(1+d:end)'*x(1:end-d))/(numel(x) - d);     % = mean(x(1+d:end).*x(1:end-d)), without temporaries
-    end
-    m = mean(x);
-end
-
-function s = aggregate_akf(raw, means)
-%AGGREGATE_AKF Mean and 95% confidence band over independent replications
-%   (Student-t quantile, since M is small) for the raw AKF and the
-%   variance-normalized autocovariance rho = C/C(0), with C = raw - m_r^2
-%   and m_r each replication's own sample mean. The raw AKF of a run is
-%   dominated by a common level error (its own mean estimate), which shifts
-%   the whole curve; subtracting m_r^2 per run removes that common mode and
-%   leaves a bias of about -Var(m_r) ~ -0.7*N_CD/T*C(0) (<= 1 %).
-    M = size(raw, 1);
-    assert(M >= 2, 'Need at least two replications for a confidence band.');
-    m_pool = mean(means);
-    cov_r = raw - means.^2;
-    rho_r = cov_r./cov_r(:, 1);
-    tq = tinv(0.975, M-1);
-    s.M = M;
-    s.pooled_mean = m_pool;
-    s.tq = tq;
-    s.raw_mean = mean(raw, 1);
-    s.raw_se = std(raw, 0, 1)/sqrt(M);
-    s.raw_ci = tq*s.raw_se;
-    s.cov_mean = mean(cov_r, 1);
-    s.rho_mean = mean(rho_r, 1);
-    s.rho_ci = tq*std(rho_r, 0, 1)/sqrt(M);
-end
-
 function phi_B = block_average_akf(phi_fun, L, lags)
 %BLOCK_AVERAGE_AKF AKF of the L-point moving mean of a stationary process
 %   with AKF phi_fun(|k|) (HIWI.pdf p. 9): phi_B(D) = sum_{d=-(L-1)}^{L-1}
@@ -390,7 +353,7 @@ end
 
 function akf = brute_force_akf_unit(N, lags)
 %BRUTE_FORCE_AKF_UNIT phi(D)/sigma^4 from the explicit matrix A of
-%   HIWI.pdf p. 2 (same A as compare_blocklength_TGN.m's build_A_CPR),
+%   HIWI.pdf p. 2 (same A as eepn.theory.gram_matrix('CPR', N)),
 %   with Isserlis' theorem: (tr A)^2 + 2*sum_ij A_ij*A_{i+D,j+D}.
     D = triu(ones(N+1, N));
     E = ones(N+1);

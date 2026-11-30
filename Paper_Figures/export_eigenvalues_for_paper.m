@@ -13,9 +13,8 @@
 %     LO-PC  H = blkdiag-type map with M = N_CD/2 (D_M, 0, -D_M'),
 %     CPR    H = (I - E/(N_CD+1)) D,
 %     AF     H = (I - P_m) D, P_m the projector on polynomials of degree <= m.
-%   Before the real run, the matrix-free operators are checked against the
-%   explicit dense matrices of compare_derived_vs_numerical_eigenvalues.m at
-%   a small N_CD.
+%   The matrix-free operator (eepn.theory.gram_matrix_operator) is tested
+%   against the explicit matrices in Code/tests/test_theory.m.
 %
 %   Derived eigenvalues: calculate_theoretical_eigenvalues_LO_phase_
 %   cancellation.m, ..._CPR.m (exact) and ..._compensation.m (asymptotic
@@ -46,30 +45,11 @@ cfg = init_parameter(cfg);
 N = cfg.CD_memory;
 fprintf('System %s: N_CD = %d, leading %d eigenvalues, AF order m = %d\n', system_name, N, num_eigenvalues, AF_order);
 
-%% Self-check of the matrix-free operators against explicit matrices (small N_CD)
-N_test = 60; m_test = 3; k_test = 20;
-D = triu(ones(N_test+1, N_test)); M = N_test/2; D_M = triu(ones(M));
-H_LO = [D_M, zeros(M); zeros(1, N_test); zeros(M), -D_M.'];
-H_CPR = (eye(N_test+1) - ones(N_test+1)/(N_test+1))*D;
-u = (0:N_test).'/N_test; V = u.^(0:m_test);
-H_AF = (eye(N_test+1) - V*((V.'*V)\V.'))*D;
-H_all = {H_LO, H_CPR, H_AF};
-names_test = {'LO-PC', 'CPR', 'AF'};
-for c = 1:3
-    A = (H_all{c}.'*H_all{c})/(N_test+1);
-    ref = sort(eig((A + A.')/2), 'descend');
-    op = local_operator(c, N_test, m_test);
-    lam = local_leading_eigenvalues(op, N_test, k_test);
-    dev = max(abs(lam - ref(1:k_test))./ref(1:k_test));
-    assert(dev < 1e-8, 'Operator of %s disagrees with the explicit matrix (%.2e).', names_test{c}, dev);
-end
-disp('Matrix-free operators agree with the explicit matrices at N_CD = 60.');
-
 %% Numerical and derived eigenvalues at the real N_CD
 schemes = {'LOPC', 'CPR', 'TR', 'AF'};
 labels = {'LO phase cancellation', 'CPR (P = 0)', 'Timing recovery (P = 1)', sprintf('Higher-order compensation (P = %d)', AF_order)};
-op_case = [1, 2, 3, 3];                     % operator type: LO-PC, CPR, polynomial projector
-op_order = [0, 0, 1, AF_order];
+operator_scheme = {'LO', 'CPR', 'TR', 'order'};
+operator_order = [NaN, NaN, NaN, AF_order];  % only used by 'order'
 num_cases = numel(schemes);
 lambda_num = zeros(num_eigenvalues, num_cases);
 lambda_th = zeros(num_eigenvalues, num_cases);
@@ -85,8 +65,8 @@ N_CD = N + 1;
 mean_LOPC = (N_CD^2 - 1)/(4*N_CD);
 for c = 1:num_cases
     t0 = tic;
-    op = local_operator(op_case(c), N, op_order(c));
-    lambda_num(:, c) = local_leading_eigenvalues(op, N, num_eigenvalues);
+    apply_A = eepn.theory.gram_matrix_operator(operator_scheme{c}, N, operator_order(c));
+    lambda_num(:, c) = eepn.theory.leading_eigenvalues(apply_A, N, num_eigenvalues);
     s = sort(lam_all{c}(:), 'descend');
     lambda_th(:, c) = s(1:num_eigenvalues);
     rel = abs(lambda_num(:, c) - lambda_th(:, c))./lambda_th(:, c);
@@ -107,8 +87,8 @@ if save_results
         mkdir(out_dir);
     end
     for c = 1:num_cases
-        local_write_csv(fullfile(out_dir, [schemes{c} '_numerical.csv']), 'Index,Lambda,LambdaNorm', [index, lambda_num(:, c), lambda_num(:, c)/mean_LOPC]);
-        local_write_csv(fullfile(out_dir, [schemes{c} '_theory.csv']), 'Index,Lambda,LambdaNorm', [index, lambda_th(:, c), lambda_th(:, c)/mean_LOPC]);
+        eepn.io.write_csv(fullfile(out_dir, [schemes{c} '_numerical.csv']), 'Index,Lambda,LambdaNorm', [index, lambda_num(:, c), lambda_num(:, c)/mean_LOPC]);
+        eepn.io.write_csv(fullfile(out_dir, [schemes{c} '_theory.csv']), 'Index,Lambda,LambdaNorm', [index, lambda_th(:, c), lambda_th(:, c)/mean_LOPC]);
     end
 
     fid = fopen(fullfile(out_dir, 'run_parameters.txt'), 'w');
@@ -152,72 +132,3 @@ set(gca, 'YScale', 'log'); grid on;
 xlabel('Index i'); ylabel('\lambda_i');
 title(sprintf('Leading eigenvalues of A (N_{CD} = %d): solid = derived, markers = numerical', N));
 legend(reshape([labels; strcat(labels, ' (numerical)')], 1, []), 'Location', 'northeast');
-
-%% Local functions
-function op = local_operator(case_id, N, m)
-%LOCAL_OPERATOR Matrix-free x -> A*x, A = H'*H/(N+1), for case_id 1 = LO-PC,
-%   2 = CPR, 3 = adaptive filtering of order m. D is the (N+1) x N matrix
-%   triu(ones(N+1, N)): (D*x)_i = sum_{j >= i} x_j, (D'*y)_j = sum_{i <= j} y_i.
-    Dx = @(x) [flip(cumsum(flip(x))); 0];
-    Dty = @(y) cumsum(y(1:end-1));
-    switch case_id
-        case 1
-            M = N/2;
-            DMx = @(x) flip(cumsum(flip(x)));      % D_M*x with D_M = triu(ones(M))
-            DMty = @(y) cumsum(y);                 % D_M'*y
-            op = @(x) [DMty(DMx(x(1:M))); DMx(DMty(x(M+1:end)))]/(N+1);
-        case 2
-            op = @(x) Dty(local_center(Dx(x)))/(N+1);
-        case 3
-            Q = local_polynomial_basis(N, m);
-            op = @(x) Dty(local_project_out(Dx(x), Q))/(N+1);
-    end
-end
-
-function y = local_center(y)
-    y = y - mean(y);
-end
-
-function y = local_project_out(y, Q)
-    y = y - Q*(Q.'*y);
-end
-
-function Q = local_polynomial_basis(N, m)
-%LOCAL_POLYNOMIAL_BASIS Orthonormal basis of the polynomials of degree <= m
-%   on the N+1 equidistant points (Legendre recursion, well conditioned).
-    t = 2*(0:N).'/N - 1;
-    P = zeros(N+1, m+1); P(:, 1) = 1;
-    if m >= 1, P(:, 2) = t; end
-    for r = 2:m
-        P(:, r+1) = ((2*r-1)*t.*P(:, r) - (r-1)*P(:, r-1))/r;
-    end
-    [Q, ~] = qr(P, 0);
-end
-
-function lambda = local_leading_eigenvalues(op, N, k)
-%LOCAL_LEADING_EIGENVALUES The k largest eigenvalues (descending) of the
-%   symmetric positive semidefinite operator op on R^N. Asks eigs for a few
-%   more than k so that eigenvalue pairs at the cut are complete.
-    k_request = k + 4;
-    opts.issym = true; opts.isreal = true; opts.tol = 1e-13; opts.maxit = 5000; opts.p = min(N, max(4*k_request, 150));
-    if N <= 4*k_request
-        A = zeros(N);
-        for j = 1:N
-            e = zeros(N, 1); e(j) = 1;
-            A(:, j) = op(e);
-        end
-        lambda_all = sort(eig((A + A.')/2), 'descend');
-    else
-        lambda_all = sort(eigs(op, N, k_request, 'largestreal', opts), 'descend');
-    end
-    lambda = lambda_all(1:k);
-end
-
-function local_write_csv(path, header, data)
-%LOCAL_WRITE_CSV Comma-separated text file with a one-line header.
-    fid = fopen(path, 'w');
-    fprintf(fid, '%s\n', header);
-    format = [repmat('%.10g,', 1, size(data, 2)-1), '%.10g\n'];
-    fprintf(fid, format, data.');
-    fclose(fid);
-end

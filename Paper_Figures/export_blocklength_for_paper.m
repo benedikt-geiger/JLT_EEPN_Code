@@ -120,10 +120,10 @@ mu_L = cell(nC, nL + 1);                    % column 1: L = 1 (instantaneous)
 t_grid = zeros(NumGridPoints, nC);
 tic;
 for c = 1:nC
-    A_ds = build_A(cases{c}, N_ds);
-    mu_L{c, 1} = clean_eigs(K_ds*eig(build_B_block(A_ds, N_ds, 1)));
+    A_ds = eepn.theory.gram_matrix(cases{c}, N_ds);
+    mu_L{c, 1} = eepn.theory.drop_zero_eigenvalues(K_ds*eig(A_ds));
     for i = 1:nL
-        mu_L{c, i+1} = clean_eigs(K_ds*eig(build_B_block(A_ds, N_ds, L_ds_list(i))));
+        mu_L{c, i+1} = eepn.theory.drop_zero_eigenvalues(K_ds*eig(eepn.theory.block_gram_matrix(A_ds, L_ds_list(i))));
     end
     lam = mu_L{c, 1}*sigma2_sym;
     mean_th = sum(lam); var_th = 2*sum(lam.^2);
@@ -185,7 +185,7 @@ end
 results = cell(M, 1);
 tic;
 parfor (r = 1:M, num_workers)
-    results{r} = run_replication(cfg, cases, L_var_list, nL, seed_offset + r, t_grid);
+    results{r} = eepn.sim.model_power_block_statistics(cfg, cases, L_var_list, nL, seed_offset + r, t_grid);
 end
 fprintf('Simulation: %d replications in %.1f s (%d workers)\n', M, toc, max(num_workers, 1));
 
@@ -244,7 +244,7 @@ for c = 1:nC
     for j = 1:nL+1
         lam = mu_L{c, j}*sigma2_sym;
         mean_th_B(c, j) = sum(lam); var_th_B(c, j) = 2*sum(lam.^2);
-        cnt = local_theory_counts_above(mu_L{c, j}, sigma2_sym, cfg.system_noise_power, numTheorySamples, t_grid(:, c), theoryChunkSize);
+        cnt = eepn.dist.generalized_chi2_exceedance_counts(mu_L{c, j}, sigma2_sym, cfg.system_noise_power, numTheorySamples, t_grid(:, c), theoryChunkSize);
         ok = cnt >= 20;                     % at least 20 draws above: statistically resolved
         ccdf_th(ok, c, j) = cnt(ok)/numTheorySamples;
     end
@@ -274,16 +274,16 @@ if save_results
     end
     col = @(prefix) strjoin(cellfun(@(t) [prefix t], tags, 'UniformOutput', false), ',');
     for c = 1:nC
-        local_write_csv(fullfile(out_dir, [case_files{c} '_ccdf_simulation.csv']), ['Power,PowerNorm,' col('CCDF_')], ...
+        eepn.io.write_csv(fullfile(out_dir, [case_files{c} '_ccdf_simulation.csv']), ['Power,PowerNorm,' col('CCDF_')], ...
             [t_grid(:, c), t_grid(:, c)/mean_exact(c), squeeze(ccdf_sim(:, c, :))]);
-        local_write_csv(fullfile(out_dir, [case_files{c} '_ccdf_theory.csv']), ['Power,PowerNorm,' col('CCDF_')], ...
+        eepn.io.write_csv(fullfile(out_dir, [case_files{c} '_ccdf_theory.csv']), ['Power,PowerNorm,' col('CCDF_')], ...
             [t_grid(:, c), t_grid(:, c)/mean_exact(c), squeeze(ccdf_th(:, c, :))]);
 
-        local_write_csv(fullfile(out_dir, [case_files{c} '_moments.csv']), ...
+        eepn.io.write_csv(fullfile(out_dir, [case_files{c} '_moments.csv']), ...
             'L,L_over_NCD,Mean,Mean_lo,Mean_hi,Var,Var_lo,Var_hi,VarRatio,VarRatio_lo,VarRatio_hi,MeanTheoryB,VarTheoryB', ...
             [L_all(:), L_all(:)/N_CD, squeeze(mean_sim(c, :, :)), squeeze(var_sim(c, :, :)), squeeze(ratio_sim(c, :, :)), ...
              mean_th_B(c, :).', var_th_B(c, :).']);
-        local_write_csv(fullfile(out_dir, [case_files{c} '_variance_exact.csv']), 'L,L_over_NCD,VarRatio,Asymptote', ...
+        eepn.io.write_csv(fullfile(out_dir, [case_files{c} '_variance_exact.csv']), 'L,L_over_NCD,VarRatio,Asymptote', ...
             [L_dense(:), L_dense(:)/N_CD, var_ratio_exact(:, c), asymptote(:, c)]);
 
         nmax = max(cellfun(@numel, mu_L(c, :)));
@@ -292,11 +292,11 @@ if save_results
             m = sort(mu_L{c, j}, 'descend');
             spec(1:numel(m), j) = m;
         end
-        local_write_csv(fullfile(out_dir, [case_files{c} '_spectrum.csv']), ['Index,' col('Mu_')], [(1:nmax).', spec]);
+        eepn.io.write_csv(fullfile(out_dir, [case_files{c} '_spectrum.csv']), ['Index,' col('Mu_')], [(1:nmax).', spec]);
     end
 
     fid = fopen(fullfile(out_dir, 'run_parameters.txt'), 'w');
-    fprintf(fid, 'script = experiments/export_blocklength_for_paper.m\n');
+    fprintf(fid, 'script = Paper_Figures/export_blocklength_for_paper.m\n');
     fprintf(fid, 'profile = %s\n', profile_name);
     fprintf(fid, 'date = %s\n', char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')));
     fprintf(fid, 'matlab_version = %s\n', version);
@@ -351,106 +351,3 @@ for c = 1:nC
     loglog(L_all/N_CD, squeeze(ratio_sim(c, :, 1)), 'o', 'Color', colors(c, :));
 end
 set(gca, 'XScale', 'log', 'YScale', 'log'); grid on; xlabel('L/N_{CD}'); ylabel('Var ratio'); legend(case_files);
-
-%% Local functions
-function out = run_replication(cfg, cases, L_var_list, nL, seed, t_grid)
-%RUN_REPLICATION One LO phase path -> model power of every case -> per case
-%   moments for L = 1 and every block length of L_var_list, and counts above
-%   the thresholds for L = 1 and the first nL block lengths (the CCDF ones).
-    rng(seed);
-    nC = numel(cases); nLv = numel(L_var_list); G = size(t_grid, 1);
-    Rx_phi = cumsum(sqrt(cfg.sigma2_LO)*randn(cfg.num_transmission_symbols*cfg.oversampling_factor, 1)) + 2*pi*rand(1);
-    out.counts = zeros(G, nC, nL + 1);
-    out.n = zeros(nC, nLv + 1); out.s1 = zeros(nC, nLv + 1); out.s2 = zeros(nC, nLv + 1);
-    for c = 1:nC
-        switch cases{c}
-            case 'LO'
-                P = calculate_EEPN_distortion_power_LO_phase_cancellation(Rx_phi, cfg);
-            case 'CPR'
-                P = calculate_EEPN_distortion_power_CPR(Rx_phi, cfg);
-            case 'TR'
-                P = calculate_EEPN_distortion_power_full_compensation(Rx_phi, cfg);
-        end
-        P = cfg.system_noise_power + P(cfg.discard_symbols_analysis+1:end-cfg.discard_symbols_analysis);
-        for j = 1:nLv+1
-            if j == 1
-                x = P;
-            else
-                L = L_var_list(j-1);
-                nB = floor(numel(P)/L);
-                x = mean(reshape(P(1:nB*L), L, nB), 1).';
-            end
-            if j <= nL + 1
-                out.counts(:, c, j) = local_counts_above(x, t_grid(:, c));
-            end
-            out.n(c, j) = numel(x); out.s1(c, j) = sum(x); out.s2(c, j) = sum(x.^2);
-        end
-    end
-end
-
-function mu = clean_eigs(mu)
-%CLEAN_EIGS Drop numerically-zero/negative eigenvalues (rank-deficient A for
-%   the polynomial-fit case) and return a column vector.
-    mu = mu(:);
-    mu = mu(mu > 1e-10*max(mu));
-end
-
-function A = build_A(kind, N)
-%BUILD_A Gram matrix A = H'*H/(N+1) of the case (09_derivation.tex).
-    D = triu(ones(N+1, N));
-    switch kind
-        case 'LO'      % app:derivation_LO, N even
-            Mh = N/2;
-            D_M = triu(ones(Mh));
-            H = [D_M, zeros(Mh); zeros(1, N); zeros(Mh), -D_M.'];
-        case 'CPR'     % app:derivation_CPR
-            H = (eye(N+1) - ones(N+1)/(N+1)) * D;
-        case 'TR'      % apdx:derivation_adaptive_filtering, order 1
-            u = (0:N).'/N;
-            V = u.^(0:1);
-            H = (eye(N+1) - V*((V.'*V)\V.')) * D;
-        otherwise
-            error('Unknown case %s', kind);
-    end
-    A = (H.' * H)/(N + 1);
-end
-
-function B = build_B_block(A, N, L)
-%BUILD_B_BLOCK B = (1/L)*sum_{r=0}^{L-1} S_r'*A*S_r (sec:statistics:block).
-    B = zeros(N+L-1);
-    for r = 0:L-1
-        B(r+1:r+N, r+1:r+N) = B(r+1:r+N, r+1:r+N) + A;
-    end
-    B = B/L;
-end
-
-function counts_above = local_theory_counts_above(mu, sigma2, noise_power, numSamples, t_grid, chunkSize)
-%LOCAL_THEORY_COUNTS_ABOVE Streamed Monte Carlo counts-above-threshold for
-%   noise_power + sigma2*sum_q mu(q)*Y_q^2 (Y_q iid N(0,1)).
-    counts_above = zeros(size(t_grid));
-    remaining = numSamples;
-    while remaining > 0
-        n_chunk = min(chunkSize, remaining);
-        samples = noise_power + sigma2*((randn(n_chunk, numel(mu)).^2)*mu(:));
-        counts_above = counts_above + local_counts_above(samples, t_grid);
-        remaining = remaining - n_chunk;
-    end
-end
-
-function counts_above = local_counts_above(samples, t_grid)
-%LOCAL_COUNTS_ABOVE Number of samples >= each (increasing) threshold in
-%   t_grid, via histcounts over [-Inf, t_1, ..., t_G, Inf].
-    edges = [-inf; t_grid(:); inf];
-    bin_counts = histcounts(samples(:), edges);
-    from_top = cumsum(bin_counts, 'reverse');
-    counts_above = from_top(2:end).';
-end
-
-function local_write_csv(path, header, data)
-%LOCAL_WRITE_CSV Comma-separated text file with a one-line header (nan stays "nan").
-    fid = fopen(path, 'w');
-    fprintf(fid, '%s\n', header);
-    format = [repmat('%.10g,', 1, size(data, 2)-1), '%.10g\n'];
-    fprintf(fid, format, data.');
-    fclose(fid);
-end

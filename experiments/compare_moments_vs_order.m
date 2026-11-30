@@ -199,7 +199,7 @@ if save_results
         mkdir(out_dir);
     end
 
-    local_write_csv(fullfile(out_dir, 'moments_vs_order_simulation.csv'), ...
+    eepn.io.write_csv(fullfile(out_dir, 'moments_vs_order_simulation.csv'), ...
         'Order,Mean,Mean_lo,Mean_hi,Var,Var_lo,Var_hi,CV,CV_lo,CV_hi', ...
         [orders(:), (agg.mean.est + [0, -1, 1].*agg.mean.ci)/norm_mean, ...
          (agg.var.est + [0, -1, 1].*agg.var.ci)/norm_var, agg.cv.est + [0, -1, 1].*agg.cv.ci]);
@@ -221,7 +221,7 @@ if save_results
         c = cfg; c.compensation_order = m_grid(k);
         [mu_c(k), var_c(k)] = calculate_theoretical_moments_exact(c, 'full_compensation', 'closed_form');
     end
-    local_write_csv(fullfile(out_dir, 'moments_vs_order_theory_continuum.csv'), ...
+    eepn.io.write_csv(fullfile(out_dir, 'moments_vs_order_theory_continuum.csv'), ...
         'Order,Mean,Var,CV', [m_grid, mu_c/norm_mean, var_c/norm_var, sqrt(var_c)./mu_c]);
 
     fid = fopen(fullfile(out_dir, 'run_parameters.txt'), 'w');
@@ -255,11 +255,3 @@ else
 end
 
 %% Local functions
-function local_write_csv(path, header, data)
-%LOCAL_WRITE_CSV Comma-separated text file with a one-line header.
-    fid = fopen(path, 'w');
-    fprintf(fid, '%s\n', header);
-    format = [repmat('%.10g,', 1, size(data, 2)-1), '%.10g\n'];
-    fprintf(fid, format, data.');
-    fclose(fid);
-end

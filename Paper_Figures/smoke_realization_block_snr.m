@@ -83,7 +83,7 @@ for ic = 1:numel(case_list)
             case 'CPR'
                 c.CPR_mode = cfg_modes{im};
                 if im == 3
-                    y = blind_cpr_chain(rx,tx,c);
+                    y = eepn.rx.blind_cpr_chain(rx,tx,c);
                 else
                     y = CPR(rx,tx,phi,c);
                 end
@@ -92,7 +92,7 @@ for ic = 1:numel(case_list)
                 y = timing_recovery(rx,rxup,tx,phi,c);
             otherwise
                 if im == 3
-                    y = blind_af_chain(rx,tx,c);
+                    y = eepn.rx.blind_higher_order_chain(rx,tx,c);
                 else
                     c.full_compensation_mode = cfg_modes{im};
                     y = full_compensation(rx,tx,phi,c);
@@ -130,47 +130,9 @@ if save_results
     end
     fclose(f);
     f = fopen(fullfile(out_dir,'run_parameters.txt'),'w');
-    fprintf(f,'script: experiments/smoke_realization_block_snr.m\nsymbols per case: %g\nseed: %d\nblock length B: %d\nsystem: Terrestrial, UseSNR, snr=%.1f dB\nN_CD=%d\ndiscard_symbols_analysis=%d\n', nsym, seed, B, snr_db, NCD, cfg.discard_symbols_analysis);
+    fprintf(f,'script: Paper_Figures/smoke_realization_block_snr.m\nsymbols per case: %g\nseed: %d\nblock length B: %d\nsystem: Terrestrial, UseSNR, snr=%.1f dB\nN_CD=%d\ndiscard_symbols_analysis=%d\n', nsym, seed, B, snr_db, NCD, cfg.discard_symbols_analysis);
     fprintf(f,'mod_order 16, oversampling 2, roll-off 0.01, RRC span 200, block_length_SNR_evaluation=1\n');
     fprintf(f,'CPR_window_length=500, BPS test phases=8, xcorr block 450, akf Q=15 (timing and full_compensation), initial_phase_passes=2, iterations=2 (xcorr_iterative)\n');
     fprintf(f,'filter taps one-sided 120, compensation_block_length=500, overlap=0.5; AF data_aided xcorr_fft; AF blind: BPS + 2x DD-IDR, then 2 feedback rounds of full_compensation data_aided xcorr_fft with decisions (x_hat in place of Tx); AF P=4,8,16 (Q=15); CPR blind: BPS + 2x DD-IDR; TR blind: xcorr_iterative\n');
     fclose(f);
-end
-
-function y = blind_cpr_chain(rx, tx, c)
-% BPS (ambiguity resolved with known symbols), then twice DD-IDR refinement.
-    [~, ph] = bps_phase(rx, tx, c);
-    c.CPR_mode = 'data_aided';
-    for k = 1:2
-        xh = decide(rx.*exp(-1j*ph), c.mod_order);
-        [~, ph] = CPR(rx, xh, [], c);
-    end
-    y = rx(:).*exp(-1j*ph);
-end
-
-function y = blind_af_chain(rx, tx, c)
-% Blind CPR chain gives x_hat; then twice: DA full compensation with x_hat
-% in place of Tx (includes DD-IDR phase), new decisions from the output.
-    [~, ph] = bps_phase(rx, tx, c);
-    cd_ = c; cd_.CPR_mode = 'data_aided';
-    for k = 1:2
-        xh = decide(rx(:).*exp(-1j*ph), c.mod_order);
-        [~, ph] = CPR(rx, xh, [], cd_);
-    end
-    xh = decide(rx(:).*exp(-1j*ph), c.mod_order);
-    c.full_compensation_mode = 'data_aided';
-    c.full_compensation_data_aided_algorithm = 'xcorr_fft';
-    for k = 1:2
-        y = full_compensation(rx, xh, [], c);
-        xh = decide(y(:), c.mod_order);
-    end
-end
-
-function [y, ph] = bps_phase(rx, tx, c)
-    cb = c; cb.CPR_mode = 'blind';
-    [y, ph] = CPR(rx, tx, [], cb);
-end
-
-function d = decide(signal, order)
-    d = qammod(qamdemod(signal, order, 'UnitAveragePower', true), order, 'UnitAveragePower', true);
 end

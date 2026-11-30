@@ -95,7 +95,7 @@ ccdf_awgn = zeros(4, numel(x));
 mean_theory = zeros(1, 4);
 for c = 1:4
     mean_theory(c) = calculate_theoretical_moments(lambda{c}, cfg);
-    ccdf_theory(c, :) = compound_ccdf(x/mean_theory(c), lambda{c}, mean_theory(c), cfg);
+    ccdf_theory(c, :) = eepn.dist.compound_error_power_ccdf(x/mean_theory(c), lambda{c}, mean_theory(c), cfg);
     ccdf_awgn(c, :) = exp(-x/mean_theory(c));          % AWGN with the same mean power
     e2 = cut(abs(e{c}).^2);
     e2u = cut(abs(e_unif{c}).^2);
@@ -135,28 +135,4 @@ title(sprintf('Terrestrial, $N_{\\mathrm{CD}}=%d$, %g symbols', cfg.CD_memory+1,
     cfg.num_transmission_symbols), 'Interpreter', 'latex');
 if save_results
     exportgraphics(fig, png_path, 'Resolution', 150);
-end
-
-%% Local functions
-function P = compound_ccdf(z, lambda, mu, cfg)
-%COMPOUND_CCDF Pr{|e|^2 > z mu} = E{exp(-z mu / S)}, S generalized chi-square.
-%   Integration by parts: E{exp(-x/S)} = 1 - int_0^inf F_S(s) x/s^2 exp(-x/s) ds,
-%   evaluated on a logarithmic grid in s; F_S from the saddlepoint CCDF.
-    s = mu*logspace(-3, log10(30), 600);
-    F = zeros(size(s));
-    for k = 1:numel(s)
-        try
-            F(k) = 1 - calculate_theoretical_ccdf(s(k), lambda, cfg);
-        catch
-            F(k) = double(k > numel(s)/2);   % saddlepoint failure only far in the tails
-        end
-    end
-    F = min(max(F, 0), 1);
-    P = zeros(size(z));
-    for k = 1:numel(z)
-        x = z(k)*mu;
-        g = F.*(x./s).*exp(-x./s);           % integrand in d(log s)
-        P(k) = 1 - trapz(log(s), g) - (1 - exp(-x/s(end)));   % F = 1 beyond s(end)
-    end
-    P(1) = 1;
 end

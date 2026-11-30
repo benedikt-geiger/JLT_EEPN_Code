@@ -1,8 +1,8 @@
 # Paper figures: which code produces which figure
 
 Paper: `eepn_jlt_shared` (state 2026-11-25), figures in the order of `paper.tex`.
-The scripts in this folder are copies of the scripts in `../experiments/` (same name). They sit at the same folder
-depth, so the relative paths (`addpath('..')`, `../../Tex_Code/data/...`) work unchanged. Run them from this folder.
+This folder is the only home of the paper scripts (no copies in `../experiments/`). Shared functions live in the
+namespace `../+eepn/`; `addpath('..')` at the top of each script makes it available. Run the scripts from this folder.
 All scripts write nothing by default; set `save_results = true` (or the environment variable named in the script
 header) only for a deliberate export.
 

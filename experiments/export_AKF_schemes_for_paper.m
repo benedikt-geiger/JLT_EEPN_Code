@@ -89,9 +89,9 @@ for s = 1:S
         100*sqrt(mean((raw_mean./akf_coarse - 1).^2)), max(abs(z)));
 
     if save_results
-        local_write_csv(fullfile(out_dir, [names{s} '_simulation.csv']), 'Lag,Lag_over_NCD,Phi,Phi_lo,Phi_hi', ...
+        eepn.io.write_csv(fullfile(out_dir, [names{s} '_simulation.csv']), 'Lag,Lag_over_NCD,Phi,Phi_lo,Phi_hi', ...
             [r.lags(:), r.lags(:)/N, raw_mean(:), raw_mean(:) - raw_ci(:), raw_mean(:) + raw_ci(:)]);
-        local_write_csv(fullfile(out_dir, [names{s} '_theory.csv']), 'Lag,Lag_over_NCD,Phi,Plateau', ...
+        eepn.io.write_csv(fullfile(out_dir, [names{s} '_theory.csv']), 'Lag,Lag_over_NCD,Phi,Plateau', ...
             [lags_fine(:), lags_fine(:)/N, akf_fine(:), mu^2*ones(numel(lags_fine), 1)]);
     end
 end
@@ -130,11 +130,3 @@ else
 end
 
 %% Local functions
-function local_write_csv(path, header, data)
-%LOCAL_WRITE_CSV Comma-separated text file with a one-line header.
-    fid = fopen(path, 'w');
-    fprintf(fid, '%s\n', header);
-    format = [repmat('%.10g,', 1, size(data, 2)-1), '%.10g\n'];
-    fprintf(fid, format, data.');
-    fclose(fid);
-end

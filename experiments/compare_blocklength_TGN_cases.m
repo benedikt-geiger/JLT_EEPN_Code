@@ -87,10 +87,10 @@ mu_L1 = cell(1, nC);
 mu_L = cell(nC, nL);
 t_grid = cell(1, nC);
 for c = 1:nC
-    A_ds = build_A(cases{c}, N_ds);
-    mu_L1{c} = clean_eigs(K_ds*eig(build_B_block(A_ds, N_ds, 1)));
+    A_ds = eepn.theory.gram_matrix(cases{c}, N_ds);
+    mu_L1{c} = eepn.theory.drop_zero_eigenvalues(K_ds*eig(eepn.theory.block_gram_matrix(A_ds, 1)));
     for i = 1:nL
-        mu_L{c, i} = clean_eigs(K_ds*eig(build_B_block(A_ds, N_ds, L_ds_list(i))));
+        mu_L{c, i} = eepn.theory.drop_zero_eigenvalues(K_ds*eig(eepn.theory.block_gram_matrix(A_ds, L_ds_list(i))));
     end
 
     % Regression check of the alignment against the exact full-size theory
@@ -146,7 +146,7 @@ for r = 1:M
         P = cfg.system_noise_power + P(cfg.discard_symbols_analysis+1:end-cfg.discard_symbols_analysis);
         n_r = numel(P);
 
-        counts1{c} = counts1{c} + local_counts_above(P, t_grid{c});
+        counts1{c} = counts1{c} + eepn.stats.count_exceedances(P, t_grid{c});
         n1(c) = n1(c) + n_r; s1(c) = s1(c) + sum(P); s2(c) = s2(c) + sum(P.^2);
 
         for i = 1:nL
@@ -167,7 +167,7 @@ for c = 1:nC
 
     emp = counts1{c}/n1(c);
     semilogy(tg, emp, '-', 'Color', colors(1, :), 'LineWidth', 2);
-    th = local_theory_counts_above(mu_L1{c}, sigma2_sym, cfg.system_noise_power, numTheorySamples, tg, theoryChunkSize)/numTheorySamples;
+    th = eepn.dist.generalized_chi2_exceedance_counts(mu_L1{c}, sigma2_sym, cfg.system_noise_power, numTheorySamples, tg, theoryChunkSize)/numTheorySamples;
     semilogy(tg, th, '--', 'Color', colors(1, :), 'LineWidth', 1.5);
     labels(end+1:end+2) = {sprintf('Sim L=1 (N=%d)', n1(c)), 'Theory L=1'};
     gap = ccdf_gap(emp, th, max(gap_ccdf_min, 30/(n1(c)/cfg.CD_memory)));
@@ -178,8 +178,8 @@ for c = 1:nC
 
     for i = 1:nL
         x = pooled{c, i};
-        emp = local_counts_above(x, tg)/numel(x);
-        th = local_theory_counts_above(mu_L{c, i}, sigma2_sym, cfg.system_noise_power, numTheorySamples, tg, theoryChunkSize)/numTheorySamples;
+        emp = eepn.stats.count_exceedances(x, tg)/numel(x);
+        th = eepn.dist.generalized_chi2_exceedance_counts(mu_L{c, i}, sigma2_sym, cfg.system_noise_power, numTheorySamples, tg, theoryChunkSize)/numTheorySamples;
         semilogy(tg, emp, '-', 'Color', colors(i+1, :), 'LineWidth', 2);
         semilogy(tg, th, '--', 'Color', colors(i+1, :), 'LineWidth', 1.5);
         labels(end+1:end+2) = {sprintf('Sim L=%d (%.2gxCD, N=%d)', L_list(i), L_list(i)/cfg.CD_memory, numel(x)), ...
@@ -211,69 +211,8 @@ function out = ternary(cond, a, b)
     if cond, out = a; else, out = b; end
 end
 
-function mu = clean_eigs(mu)
-%CLEAN_EIGS Drop numerically-zero/negative eigenvalues (rank-deficient A for
-%   the polynomial-fit case) and return a column vector.
-    mu = mu(:);
-    mu = mu(mu > 1e-10*max(mu));
-end
-
-function A = build_A(kind, N)
-%BUILD_A Gram matrix A = H'*H/(N+1) of the case (09_derivation.tex).
-    D = triu(ones(N+1, N));
-    switch kind
-        case 'LO'      % app:derivation_LO, N even
-            Mh = N/2;
-            D_M = triu(ones(Mh));
-            H = [D_M, zeros(Mh); zeros(1, N); zeros(Mh), -D_M.'];
-        case 'CPR'     % app:derivation_CPR
-            H = (eye(N+1) - ones(N+1)/(N+1)) * D;
-        case 'TR'      % apdx:derivation_adaptive_filtering, order 1
-            u = (0:N).'/N;
-            V = u.^(0:1);
-            H = (eye(N+1) - V*((V.'*V)\V.')) * D;
-        otherwise
-            error('Unknown case %s', kind);
-    end
-    A = (H.' * H)/(N + 1);
-end
-
-function B = build_B_block(A, N, L)
-%BUILD_B_BLOCK B = (1/L)*sum_{r=0}^{L-1} S_r'*A*S_r (sec:statistics:block).
-    B = zeros(N+L-1);
-    for r = 0:L-1
-        B(r+1:r+N, r+1:r+N) = B(r+1:r+N, r+1:r+N) + A;
-    end
-    B = B/L;
-end
-
 function g = ccdf_gap(emp, th, ccdf_min)
 %CCDF_GAP Max |log10(emp/th)| over grid points where both CCDFs lie in [ccdf_min, 1).
     ok = emp >= ccdf_min & th >= ccdf_min & emp < 1 & th < 1;
     if any(ok), g = max(abs(log10(emp(ok)./th(ok)))); else, g = NaN; end
-end
-
-function counts_above = local_theory_counts_above(mu, sigma2, noise_power, numSamples, t_grid, chunkSize)
-%LOCAL_THEORY_COUNTS_ABOVE Streamed Monte Carlo counts-above-threshold for
-%   noise_power + sigma2*sum_q mu(q)*Y_q^2 (Y_q iid N(0,1)).
-    counts_above = zeros(size(t_grid));
-    remaining = numSamples;
-    while remaining > 0
-        n_chunk = min(chunkSize, remaining);
-        samples = noise_power + sigma2*((randn(n_chunk, numel(mu)).^2)*mu(:));
-        counts_above = counts_above + local_counts_above(samples, t_grid);
-        remaining = remaining - n_chunk;
-    end
-end
-
-function counts_above = local_counts_above(samples, t_grid)
-%LOCAL_COUNTS_ABOVE Number of samples strictly greater than each threshold
-%   (single sort + step interpolation; see compare_blocklength_TGN.m).
-    s = sort(samples(:));
-    n = numel(s);
-    [s_unique, ia] = unique(s, 'last');
-    counts_le = interp1(s_unique, ia, t_grid, 'previous', 'extrap');
-    counts_le(t_grid < s_unique(1)) = 0;
-    counts_le(t_grid >= s_unique(end)) = n;
-    counts_above = n - counts_le;
 end
