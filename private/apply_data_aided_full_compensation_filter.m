@@ -91,7 +91,9 @@ function Rx_symbols_full = apply_data_aided_full_compensation_filter(Rx_symbols_
         c_raw_desc = fliplr(c_raw_asc.');
 
         phase_ramp = polyval(c_raw_desc, lags);   % evaluate on the SAME raw lag grid used for the fit
-        comp_filter = fftshift(ifft(fftshift(exp(-1j*phase_ramp))));
+        % ifftshift (not fftshift) before ifft: for the odd length 2*AKF_length+1, fftshift would shift
+        % the frequency response by one bin (fixed 2026-11-23; cost about 0.1 dB already at order 1).
+        comp_filter = fftshift(ifft(ifftshift(exp(-1j*phase_ramp))));
 
         block_out = conv(Rx_symbols_CPR0(start_idx:end_idx), comp_filter, 'same');
         Rx_symbols_full(write_start:write_end) = block_out((guard+1):(guard+hop));
