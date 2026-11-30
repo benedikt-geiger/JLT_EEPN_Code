@@ -54,6 +54,38 @@ function test_distortion_power_ccdf(testCase)
     verifyEqual(testCase, eepn.dist.distortion_power_ccdf(4, [1 1], cfg), calculate_theoretical_ccdf(4, [1 1], cfg));
 end
 
+function test_saddlepoint_ccdf_grid(testCase)
+    % sigma_ph^2 = 1 and chi2_2: CCDF exp(-x/2), mean 2, variance 4.
+    cfg.linewidth = 1/(2*pi);
+    cfg.symbol_rate = 1;
+    depth = 1e-6;
+    [thresholds, ccdf, mean_power, variance] = eepn.dist.saddlepoint_ccdf_grid([1 1], cfg, 200, depth, 0.05);
+    verifyEqual(testCase, [mean_power, variance], [2, 4], 'RelTol', 1e-12);
+    verifyNumElements(testCase, thresholds, 200);
+    verifyEqual(testCase, thresholds(1), 0.05*2, 'RelTol', 1e-12);
+    % The grid ends within 1 % above the power where the CCDF reaches the depth.
+    verifyLessThanOrEqual(testCase, ccdf(end), depth);
+    verifyLessThan(testCase, thresholds(end), 1.011*2*log(1/depth));
+    verifyEqual(testCase, ccdf(100), exp(-thresholds(100)/2), 'RelTol', 2e-2);
+end
+
+function test_satterthwaite_comparison(testCase)
+    % Equal weights: X = 0.1*chi2_10 is Gamma(5, 0.2), so the Satterthwaite approximations are exact.
+    weights = 0.1*ones(10, 1);
+    for awgn_ratio = [0 2]
+        cmp = eepn.dist.satterthwaite_comparison(weights, awgn_ratio, 50, 2^14);
+        verifyEqual(testCase, cmp.Beff_eepn, 5, 'RelTol', 1e-12);
+        verifyEqual(testCase, cmp.mean_power, 1 + awgn_ratio, 'RelTol', 1e-12);
+        verifyEqual(testCase, sum(cmp.pdf_exact)*cmp.dx, 1, 'AbsTol', 1e-6);                    % mass
+        verifyEqual(testCase, sum(cmp.x.*cmp.pdf_exact)*cmp.dx, cmp.mean_power, 'RelTol', 1e-6);  % mean
+        verifyEqual(testCase, cmp.ccdf_satt_conv, cmp.ccdf_exact, 'AbsTol', 1e-6);
+        verifyEqual(testCase, sum(cmp.pdf_awgn)*cmp.dx, 1, 'AbsTol', 1e-4);
+    end
+    % satt_sum is a closed-form CCDF, exact the rectangle-rule sum of the FFT PDF (error ~ dx).
+    cmp = eepn.dist.satterthwaite_comparison(weights, 0, 50, 2^14);
+    verifyEqual(testCase, cmp.ccdf_satt_sum, cmp.ccdf_exact, 'AbsTol', 1e-3);
+end
+
 function test_block_snr_curve_awgn_only(testCase)
     noise_power = 0.05; B = 1000;
     [snr_cdf_curve, snr_summary_dB, check] = eepn.dist.block_snr_curve([], noise_power, B, 2^14);

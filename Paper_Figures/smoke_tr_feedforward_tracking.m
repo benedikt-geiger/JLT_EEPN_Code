@@ -1,136 +1,150 @@
-%SMOKE_TR_FEEDFORWARD_TRACKING Feed-forward timing recovery with ideal low-pass nu_TR.
-% Noise-free (EEPN only), one realization, same received signal for all modes
-% and cut-offs. Outputs: normalized EEPN error power vs nu_TR (genie, data-aided,
-% blind, theory) and the PSD of the residual timing offset b_1 - bhat_1.
-% Writes nothing unless env EEPN_TRFF_SAVE=1 (folder in env EEPN_TRFF_DIR).
-% Env EEPN_TRFF_NINT sets the number of interior symbols (default 3e6).
-experiment_root = fileparts(mfilename('fullpath'));
-addpath(experiment_root,fileparts(experiment_root),fullfile(fileparts(experiment_root),'configs'));
-save_results = strcmp(getenv('EEPN_TRFF_SAVE'),'1');
-Nint = str2double(getenv('EEPN_TRFF_NINT')); if isnan(Nint), Nint = 3e6; end
+%SMOKE_TR_FEEDFORWARD_TRACKING Feed-forward timing recovery with an ideal low-pass at nu_TR
+%(fig:realization:tracking markers, fig:realization:jitter_psd).
+%
+%   Simulation  one chain realization (noise-free unless snr_dB is set), timing recovery in each mode
+%               (genie-aided, data-aided, blind) for each cut-off nu_TR: mean EEPN error power, and
+%               the PSD of the residual timing component b_{l,1} - bhat_{l,1}
+%   Theory      mean EEPN distortion power for tracking up to nu_TR (eepn.theory.tracking_mean_distortion_power)
+%               and the PSD of b_{l,1} above nu_TR (eepn.theory.fdpe_component_continuum_psd, p = 1)
+%   Powers normalized by 2 pi Delta_nu tau_CD, PSDs by Delta_nu tau_CD^2, frequencies as nu*tau_CD.
+%
+%   Export: tr_ff_sweep.csv, tr_ff_reference.csv, tr_ff_jitter_psd_<cut-off>.csv and run_info_<script>.json.
+
+clear; close all;
+addpath('..'); addpath('../configs');
+
+save_results = false;   % set to true only to overwrite the exported data, then back to false
+
+%% Parameters
+snr_dB = NaN;                               % NaN: noise-free (EEPN only); e.g. 13.3 adds AWGN, whose power is subtracted
+num_interior_symbols = 3e6;                 % symbols between the discarded ends
 seed = 101;
-cutoffs = [0.2 0.65 2 6.5 20 65 200]*1e6;
-psd_cut = [0.65 6.5 65]*1e6; psd_tag = {'0p65MHz','6p5MHz','65MHz'};
-nbins = 150; nu_tau_range = [0.01 50];
-ticAll = tic;
+cutoffs = [0.2 0.65 2 6.5 20 65 200]*1e6;   % nu_TR in Hz; the sweep adds "no low-pass"
+psd_cutoffs = [0.65 6.5 65]*1e6;            % cut-offs of the exported jitter PSDs
+psd_tags = {'noTR', '0p65MHz', '6p5MHz', '65MHz'};
+modes = {'genie', 'data_aided', 'blind'};
+num_bins = 150;
+nu_tau_range = [0.01 50];                   % log bins of the PSDs in nu*tau_CD
+if isnan(snr_dB)
+    out_dir = fullfile(eepn.io.export_folder('realization'), 'tr_ff');
+else
+    out_dir = fullfile(eepn.io.export_folder('realization'), 'tr_ff_awgn');
+end
 
 discard = 303000;
-if Nint < 1e6, discard = 30000; end
-cfg = timing_bandwidth_config('Terrestrial',Nint+2*discard);   % noise-free, 16-QAM
-snr_dB = str2double(getenv('EEPN_TRFF_SNRDB'));                % optional AWGN (e.g. 13.3); its power is subtracted below
+if num_interior_symbols < 1e6, discard = 30000; end
+cfg = timing_bandwidth_config('Terrestrial', num_interior_symbols + 2*discard);   % noise-free, 16-QAM
 sigma2_awgn = 0;
 if ~isnan(snr_dB), cfg.snr = snr_dB; sigma2_awgn = 10^(-snr_dB/10); end
 cfg = init_parameter(cfg);
-cfg = timing_recovery_preset(cfg,'terrestrial_iterative');
+cfg = timing_recovery_preset(cfg, 'terrestrial_iterative');
 cfg.timing_recovery_data_aided_algorithm = 'xcorr_fft';
 cfg.timing_recovery_xcorr_alignment = 'center';
 cfg.timing_recovery_xcorr_block_length = cfg.timing_recovery_blind_xcorr_block_length;
 cfg.timing_recovery_akf_length = cfg.timing_recovery_blind_xcorr_akf_length;
 cfg.discard_symbols_analysis = discard;
-Rsym = cfg.symbol_rate; Ncd = cfg.CD_memory+1; tauCD = Ncd/Rsym; dnu = cfg.linewidth;
-norm_power = 2*pi*dnu*tauCD;
-fprintf('N_CD=%d, tau_CD=%.4g ns, Nint=%d, FFT bin=%.1f kHz\n',Ncd,tauCD*1e9,Nint,Rsym/Nint/1e3);
-if Rsym/Nint > 0.25*min(cutoffs), warning('lowest cut-off not resolved'); end
-idx = discard+1:cfg.num_transmission_symbols-discard-1;
-pw = @(y,tx) (mean(abs(y(idx)-tx(idx)).^2) - sigma2_awgn)/norm_power;
+N_CD = cfg.CD_memory + 1;
+tau_CD = N_CD/cfg.symbol_rate;
+power_norm = 2*pi*cfg.linewidth*tau_CD;     % 2 pi Delta_nu tau_CD
+psd_norm = cfg.linewidth*tau_CD^2;
+interior = discard+1:cfg.num_transmission_symbols-discard-1;
 
+normalized_error_power = @(y, tx) (mean(abs(y(interior) - tx(interior)).^2) - sigma2_awgn)/power_norm;
+timing_component = @(fit) N_CD*fit.slope(:)/sqrt(12);   % b_{l,1} from the slope of the phase fit
+
+%% Theory
+nu_TR_all = [cutoffs, cfg.symbol_rate/2];   % last entry: no low-pass
+mean_theory = eepn.theory.tracking_mean_distortion_power(nu_TR_all*tau_CD);
+nu_dense = logspace(log10(nu_tau_range(1)/tau_CD*0.9), log10(nu_tau_range(2)/tau_CD*1.1), 20000).';
+bin_edges = logspace(log10(nu_tau_range(1)), log10(nu_tau_range(2)), num_bins + 1);
+psd_b1 = eepn.theory.fdpe_component_continuum_psd(1, nu_dense, tau_CD, cfg.linewidth);
+psd_theory = cell(1, 4);
+[~, psd_theory{1}] = eepn.stats.log_bin_average(nu_dense*tau_CD, psd_b1, bin_edges);
+for q = 1:3                                 % above nu_TR only; no theory below
+    [~, psd_theory{q+1}] = eepn.stats.log_bin_average(nu_dense*tau_CD, psd_b1.*(nu_dense > psd_cutoffs(q)), bin_edges);
+    psd_theory{q+1}(psd_theory{q+1} == 0) = NaN;
+end
+psd_theory = cellfun(@(psd) psd/psd_norm, psd_theory, 'UniformOutput', false);
+
+%% Simulation
 rng(seed);
-[rx,tx,phi,rxup] = generate_received_symbols(cfg);
+[rx, tx, phi, rx_up] = generate_received_symbols(cfg);
 tx = tx(:);
-c = cfg; c.CPR_mode = 'phase_based';
-Enorm_CPR = pw(CPR(rx,tx,phi,c),tx);
-c.timing_recovery_mode = 'phase_based';
-[y,~,fitTrue] = timing_recovery(rx,rxup,tx,phi,c);
-Enorm_TRg0 = pw(y,tx);
-b1true = Ncd*fitTrue.slope(:)/sqrt(12);
-fprintf('CPR %.4f (1/6=%.4f), genie TR no LP %.4f (1/15=%.4f)  [%.0fs]\n',Enorm_CPR,1/6,Enorm_TRg0,1/15,toc(ticAll));
+genie_cfg = cfg;
+genie_cfg.CPR_mode = 'phase_based';
+genie_cfg.timing_recovery_mode = 'phase_based';
+mean_CPR = normalized_error_power(CPR(rx, tx, phi, genie_cfg), tx);
+[y, ~, fit_true] = timing_recovery(rx, rx_up, tx, phi, genie_cfg);
+mean_TR_no_lowpass = normalized_error_power(y, tx);
+b1_true = timing_component(fit_true);
 
-modes = {'phase_based','data_aided','blind'};
-nc = numel(cutoffs)+1;                  % last = no low-pass
-E = zeros(nc,3); b1hat = cell(nc,3);
-for k = 1:nc
-    for m = 1:3
-        c = cfg; c.timing_recovery_mode = modes{m};
-        if k <= numel(cutoffs), c.timing_recovery_cutoff_hz = cutoffs(k); end
-        if m == 3, c.timing_recovery_blind_algorithm = 'xcorr_iterative'; c.timing_recovery_iterations = 2; end
-        [y,~,fit] = timing_recovery(rx,rxup,tx,phi,c);
-        E(k,m) = pw(y,tx);
-        if k <= numel(cutoffs) && any(abs(cutoffs(k)-psd_cut)<1) && m ~= 2
-            b1hat{k,m} = Ncd*fit.slope(:)/sqrt(12);
-        end
-        if k == nc && m ~= 2, b1hat{k,m} = Ncd*fit.slope(:)/sqrt(12); end
+num_sweep = numel(nu_TR_all);
+mean_simulation = zeros(num_sweep, numel(modes));
+b1_estimate = cell(num_sweep, numel(modes));
+for k = 1:num_sweep
+    for m = 1:numel(modes)
+        mode_cfg = cfg;
+        mode_cfg.timing_recovery_mode = eepn.rx.receiver_code_mode(modes{m});
+        if k <= numel(cutoffs), mode_cfg.timing_recovery_cutoff_hz = cutoffs(k); end
+        if strcmp(modes{m}, 'blind'), mode_cfg.timing_recovery_blind_algorithm = 'xcorr_iterative'; mode_cfg.timing_recovery_iterations = 2; end
+        [y, ~, fit] = timing_recovery(rx, rx_up, tx, phi, mode_cfg);
+        mean_simulation(k, m) = normalized_error_power(y, tx);
+        b1_estimate{k, m} = timing_component(fit);
     end
-    fprintf('cutoff %d/%d done: %.4f %.4f %.4f  [%.0fs]\n',k,nc,E(k,:),toc(ticAll));
 end
-% theory
-cut_all = [cutoffs Rsym/2];
-Eth = zeros(nc,1);
-j1 = @(x) sin(x)./x.^2-cos(x)./x;
-for k = 1:nc
-    x0 = pi*cut_all(k)*tauCD;
-    Eth(k) = 1/15 + 3/(2*pi)*integral(@(x) j1(x).^2./x.^2, x0, Inf,'RelTol',1e-10,'AbsTol',1e-14);
-end
-Sb1 = @(nu) 3*j1(pi*nu*tauCD).^2*dnu./(2*pi*nu.^2);
-fprintf('\n%12s %10s %9s %9s %9s %9s\n','cutoff_Hz','nu*tau','genie','DA','blind','theory');
-for k = 1:nc, fprintf('%12.4g %10.4g %9.4f %9.4f %9.4f %9.4f\n',cut_all(k),cut_all(k)*tauCD,E(k,:),Eth(k)); end
-fprintf('x0->0 check: 1/15+3/(2pi)*int = %.5f (expect 1/6=%.5f)\n', ...
-    1/15+3/(2*pi)*integral(@(x) j1(x).^2./x.^2,1e-3,Inf,'RelTol',1e-10),1/6);
+fprintf('Mean EEPN error power / (2 pi Delta_nu tau_CD), no low-pass: genie %.4f, data-aided %.4f, blind %.4f, theory %.4f\n', ...
+    mean_simulation(end, :), mean_theory(end));
 
-%% PSD of the residual timing offset
-nfft = min(2^21,2^floor(log2(numel(idx)/1.5))); win = kaiser(nfft,14); nov = nfft/2;
-seg = @(v) v(idx)-mean(v(idx));
-nrm = dnu*tauCD^2;
-edges = logspace(log10(nu_tau_range(1)),log10(nu_tau_range(2)),nbins+1);
-ctr = sqrt(edges(1:end-1).*edges(2:end));
-fprintf('Welch nfft=%d (bin %.1f kHz)\n',nfft,Rsym/nfft/1e3);
-nu_dense = logspace(log10(nu_tau_range(1)/tauCD*0.9),log10(nu_tau_range(2)/tauCD*1.1),20000).';
-dnorm = nu_dense*tauCD;
-dbin = @(Sx) arrayfun(@(i) mean(Sx(dnorm>=edges(i) & dnorm<edges(i+1))),1:nbins);
-Sres = cell(4,2); Sth = cell(4,1);
-Strue = eepn.stats.log_binned_welch_psd(seg(b1true),win,nov,nfft,Rsym,tauCD,edges,ctr)/nrm;
-tags = [{'noTR'} psd_tag];
-Sth{1} = dbin(Sb1(nu_dense)).'/nrm;
-Sres{1,1} = Strue; Sres{1,2} = Strue;
+% Welch PSD of the residual timing component, log-binned
+nfft = min(2^21, 2^floor(log2(numel(interior)/1.5)));
+welch_window = kaiser(nfft, 14);
+bin_centers = sqrt(bin_edges(1:end-1).*bin_edges(2:end));
+residual_psd = @(residual) eepn.stats.log_binned_welch_psd(residual(interior) - mean(residual(interior)), ...
+    welch_window, nfft/2, nfft, cfg.symbol_rate, tau_CD, bin_edges, bin_centers)/psd_norm;
+psd_genie = cell(1, 4);
+psd_blind = cell(1, 4);
+psd_genie{1} = residual_psd(b1_true);       % no timing recovery: the residual is b_{l,1} itself
+psd_blind{1} = psd_genie{1};
 for q = 1:3
-    k = find(abs(cutoffs-psd_cut(q))<1);
-    for m = [1 3]
-        r = b1true - b1hat{k,m};
-        Sres{q+1,(m==3)+1} = eepn.stats.log_binned_welch_psd(seg(r),win,nov,nfft,Rsym,tauCD,edges,ctr)/nrm;
-    end
-    Sth{q+1} = dbin(Sb1(nu_dense).*(nu_dense>psd_cut(q))).'/nrm;
-    Sth{q+1}(Sth{q+1}==0) = NaN;     % no theory below nu_TR
-end
-sel = [1 40 80 120 150];
-for q = 1:4
-    fprintf('PSD %s: S_genie/S_th at bins [1 40 80 120 150]: ',tags{q});
-    fprintf('%.3g ',Sres{q,1}(sel)./Sth{q}(sel)); fprintf('\n');
-    fprintf('PSD %s: S_blind/S_th: ',tags{q});
-    fprintf('%.3g ',Sres{q,2}(sel)./Sth{q}(sel)); fprintf('\n');
-end
-fprintf('total %.0f s\n',toc(ticAll));
-if ~save_results && ~isempty(getenv('EEPN_TRFF_FIG'))
-    figure; for q = 1:4, loglog(ctr,Sres{q,1},'-',ctr,Sres{q,2},'--',ctr,Sth{q},'k:'); hold on; end
-    grid on; xlabel('\nu\tau_{CD}'); ylabel('S/(\Delta\nu\tau_{CD}^2)');
+    k = find(abs(cutoffs - psd_cutoffs(q)) < 1);
+    psd_genie{q+1} = residual_psd(b1_true - b1_estimate{k, 1});
+    psd_blind{q+1} = residual_psd(b1_true - b1_estimate{k, 3});
 end
 
-%% Saving
+%% Quick look (paper figures: tikz/realization_tracking.tex, tikz/realization_jitter_psd.tex)
+figure;
+subplot(1, 2, 1); hold on;
+plot(nu_TR_all*tau_CD, mean_simulation, 'o');
+plot(nu_TR_all*tau_CD, mean_theory, 'k-');
+set(gca, 'XScale', 'log'); grid on;
+xlabel('\nu_{TR}\tau_{CD}'); ylabel('E\{|e_l|^2\} / (2\pi\Delta\nu\tau_{CD})');
+legend([modes, {'theory'}], 'Interpreter', 'none');
+subplot(1, 2, 2); hold on;
+for q = 1:4
+    plot(bin_centers, psd_genie{q}, '-', bin_centers, psd_blind{q}, '--', bin_centers, psd_theory{q}, 'k:');
+end
+set(gca, 'XScale', 'log', 'YScale', 'log'); grid on;
+xlabel('\nu\tau_{CD}'); ylabel('S/(\Delta\nu\tau_{CD}^2)');
+title('solid: genie, dashed: blind, dotted: theory');
+
+%% Export
 if save_results
-    outdir = getenv('EEPN_TRFF_DIR'); assert(~isempty(outdir)); if ~exist(outdir,'dir'), mkdir(outdir); end
-    T = [cut_all(:) cut_all(:)*tauCD E Eth];
-    eepn.io.write_csv(fullfile(outdir,'tr_ff_sweep.csv'),'cutoff_Hz,nuTRtauCD,Enorm_genie,Enorm_data_aided,Enorm_blind,Enorm_theory',T);
-    eepn.io.write_csv(fullfile(outdir,'tr_ff_reference.csv'),'Enorm_CPR,Enorm_TR_genie_nolowpass',[Enorm_CPR Enorm_TRg0]);
+    if ~isfolder(out_dir), mkdir(out_dir); end
+    eepn.io.write_csv(fullfile(out_dir, 'tr_ff_sweep.csv'), ...
+        'cutoff_Hz,nuTRtauCD,Enorm_genie,Enorm_data_aided,Enorm_blind,Enorm_theory', ...
+        [nu_TR_all(:), nu_TR_all(:)*tau_CD, mean_simulation, mean_theory(:)]);
+    eepn.io.write_csv(fullfile(out_dir, 'tr_ff_reference.csv'), 'Enorm_CPR,Enorm_TR_genie_nolowpass', [mean_CPR, mean_TR_no_lowpass]);
+    written_files = {'tr_ff_sweep.csv', 'tr_ff_reference.csv'};
     for q = 1:4
-        eepn.io.write_csv(fullfile(outdir,sprintf('tr_ff_jitter_psd_%s.csv',tags{q})),'nutauCD,S_genie,S_blind,S_theory', ...
-            [ctr(:) Sres{q,1}(:) Sres{q,2}(:) Sth{q}(:)]);
+        file_name = sprintf('tr_ff_jitter_psd_%s.csv', psd_tags{q});
+        eepn.io.write_csv(fullfile(out_dir, file_name), 'nutauCD,S_genie,S_blind,S_theory', ...
+            [bin_centers(:), psd_genie{q}(:), psd_blind{q}(:), psd_theory{q}(:)]);
+        written_files{end+1} = file_name; %#ok<SAGROW>
     end
-    fid = fopen(fullfile(outdir,'run_parameters.txt'),'w');
-    fprintf(fid,['smoke_tr_feedforward_tracking.m, %s\nsystem Terrestrial, 16-QAM, noise-free (EEPN only), seed %d\n' ...
-        'R_sym=%g, linewidth=%g Hz, N_CD=%d, tau_CD=%g s, interior symbols=%d, discard=%d each side\n' ...
-        'blind: xcorr_iterative, iterations=2; data-aided: xcorr_fft; preset terrestrial_iterative\n' ...
-        'error power = mean|y-x|^2 over interior / (2*pi*dnu*tau_CD), norm = %g\n' ...
-        'Welch: kaiser(14), nfft=%d, 50%% overlap, two-sided folded; %d log bins, nu*tau in [%g %g]\n' ...
-        'b1 = N_CD*a1/sqrt(12); true b1 = genie slope without cutoff; theory masked to |nu|>nu_TR (zero below)\n'], ...
-        datestr(now),seed,Rsym,dnu,Ncd,tauCD,Nint,discard,norm_power,nfft,nbins,nu_tau_range(1),nu_tau_range(2));
-    fclose(fid);
-    fprintf('saved to %s\n',outdir);
+    parameters = struct('snr_dB', snr_dB, 'num_interior_symbols', num_interior_symbols, 'discard', discard, ...
+        'seed', seed, 'cutoffs_Hz', cutoffs, 'psd_cutoffs_Hz', psd_cutoffs, 'modes', {modes}, ...
+        'receiver', 'preset terrestrial_iterative; data-aided xcorr_fft; blind xcorr_iterative, 2 iterations', ...
+        'welch', sprintf('kaiser(14), nfft = %d, 50 %% overlap, two-sided folded; %d log bins', nfft, num_bins), ...
+        'b1', 'N_CD*a1/sqrt(12); true b1 = genie slope without cut-off; theory masked to nu > nu_TR');
+    eepn.io.write_run_info(out_dir, mfilename('fullpath'), parameters, cfg, written_files);
 end

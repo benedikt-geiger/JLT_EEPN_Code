@@ -19,6 +19,7 @@ These rules apply to every change in `Code/` (Claude and Codex). Notation in com
 | `Paper_Figures/` | scripts of the paper figures, the only copy (`Paper_Figures/README.md` maps figure -> script) |
 | `experiments/` | entry points for single research questions |
 | `tests/` | `matlab.unittest` tests of `+eepn`: `runtests('tests')` |
+| `configs/` | parameter sets: `system_config` (physical system), `paper_receiver_config` (pulse shaping and genie-aided receivers of the paper figures), `timing_recovery_preset`; a config never calls another config; the script calls them one after another (`cfg = system_config('Terrestrial'); cfg = paper_receiver_config(cfg);`) |
 
 Call shared functions with the full name, e.g. `eepn.theory.gram_matrix('CPR', N)`. `addpath('..')` at the top of a
 script in `Paper_Figures/` or `experiments/` puts `Code/` (and thus `+eepn`) on the path.
@@ -40,8 +41,44 @@ script in `Paper_Figures/` or `experiments/` puts `Code/` (and thus `+eepn`) on 
 7. **Style of the project:** `snake_case`; H1 line `%FUNCTION_NAME Short description`, then the call syntax, the
    meaning of the inputs and outputs, and the paper section or symbol; errors with an identifier
    (`error('eepn:<namespace>:<what>', ...)`).
-8. **Scripts write nothing by default** (`save_results = false`); exports only on purpose, via the switch or
-   environment variable named in the script header.
+8. **Quantity names as in the paper**, also in code: headers, H1 lines, comments, prints and plot labels use the
+   fixed names of `../Tex_Code/notation.tex` ("Names of error and power quantities"), e.g. EEPN distortion power
+   sigma2_EEPN,l (never "instantaneous") vs. instantaneous EEPN error power |e_l|^2. Trace the code and the paper
+   caption before naming what a script computes.
+9. **Scripts write nothing by default:** `save_results = false` at the top. Set it to `true` by hand only to
+   overwrite exported data, and back to `false` afterwards. No environment variables (`getenv`).
+
+## Paper scripts (Paper_Figures/)
+
+Every paper script has the same blocks; the reference implementations are
+`compare_compensation_schemes_deep_tail.m` (simulation) and `export_satterthwaite_awgn_for_paper.m` (theory); all
+scripts in `Paper_Figures/` follow it.
+
+```matlab
+%SCRIPT_NAME Figure (label) and what is exported, 3-6 lines.
+
+clear; close all;
+addpath('..'); addpath('../configs');
+
+save_results = false;   % set to true only to overwrite the exported data, then back to false
+
+%% Parameters        plain variables, cfg settings, out_dir; a run profile (smoke/production) as one variable
+%% Theory            few lines of eepn.theory / eepn.dist calls (only if the script has theory)
+%% Simulation        few lines of eepn.sim / eepn.stats calls (only if the script simulates), at most a short summary print
+%% Quick look        plain figure/plot/semilogy of the curves of the TikZ figure, no styling effort
+%% Export            if save_results: eepn.io.write_csv for each file, then eepn.io.write_run_info
+```
+
+- Scientific and technical steps (grids, bootstrap, pooling, distributions, parallel pool) are functions in `+eepn`
+  whose names say what they compute; the script reads like the description in the paper.
+- No diagnostic tables, sanity asserts or timing prints in the scripts: mathematical checks are tests in `tests/`.
+- Every export writes `run_info_<script>.json` (`eepn.io.write_run_info`): script, git commit and uncommitted files,
+  date, MATLAB version, the parameter struct of the script, the small cfg fields and the list of written files.
+  Export with committed code, so that the commit in the file describes the code exactly.
+- Compensation cases are named in the script, never hard-wired in a function: `schemes = {'LOPC', 'CPR', 'TR', 'AF8'}`
+  (paper Tab. II, `AF<P>` = order P; `eepn.theory.compensation_order` is the only translation to P) and
+  `modes = {'genie'}` (`'genie' | 'data_aided' | 'blind'`). Theory and model curves depend only on the scheme, the
+  simulation on scheme and mode (`eepn.rx.compensate`, `eepn.theory.model_distortion_power`); LO-PC is genie-aided only.
 
 ## Coding Guidelines – Human-Readable Code
 

@@ -46,7 +46,7 @@ cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; iso
 cfg.oversampling_factor = 2;                % Oversampling factor
 cfg.compensation_order = 1;                 % Timing recovery = order-1 adaptive filtering
 
-cases = {'LO', 'CPR', 'TR'};                       % subset of {'LO', 'CPR', 'TR'}
+cases = {'LOPC', 'CPR', 'TR'};                       % subset of {'LOPC', 'CPR', 'TR'}
 
 L_multipliers = [0.25 0.5 1 2 4 8];         % Block length in multiples of CD_memory (coarse-grid rounded)
 blocksForLargestL = 100;                    % Blocks per replication for the largest L
@@ -96,7 +96,7 @@ for c = 1:nC
     % Regression check of the alignment against the exact full-size theory
     lam_ds = mu_L1{c}*sigma2_sym;
     switch cases{c}
-        case 'LO'
+        case 'LOPC'
             lam_ref = calculate_theoretical_eigenvalues_LO_phase_cancellation(cfg);
         case 'CPR'
             lam_ref = calculate_theoretical_eigenvalues_CPR(cfg);
@@ -136,7 +136,7 @@ for r = 1:M
 
     for c = 1:nC
         switch cases{c}
-            case 'LO'
+            case 'LOPC'
                 P = calculate_EEPN_distortion_power_LO_phase_cancellation(Rx_phi, cfg);
             case 'CPR'
                 P = calculate_EEPN_distortion_power_CPR(Rx_phi, cfg);

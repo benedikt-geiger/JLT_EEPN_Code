@@ -3,8 +3,10 @@
 Paper: `eepn_jlt_shared` (state 2026-11-25), figures in the order of `paper.tex`.
 This folder is the only home of the paper scripts (no copies in `../experiments/`). Shared functions live in the
 namespace `../+eepn/`; `addpath('..')` at the top of each script makes it available. Run the scripts from this folder.
-All scripts write nothing by default; set `save_results = true` (or the environment variable named in the script
-header) only for a deliberate export.
+All scripts write nothing by default; set `save_results = true` at the top of the script only for a deliberate export
+(no environment variables). The export folder is `Tex_Code/data/<name>` (`eepn.io.export_folder`; test profiles write to
+the temp folder), and every export writes `run_info_<script>.json`. Data files follow the scheme names
+(`LOPC`, `CPR`, `TR`, `AF<P>`); the TikZ files that still read `LO_*`/`AF_*` must be switched when the data are re-exported.
 
 Columns: **Label** = `\label` in `eepn_jlt_shared`; **File in paper** = `tikz/*.tex` or `figures/*.png` there;
 **Data** = CSV folder in `eepn_jlt_shared/data/` (tikz figures) or `Tex_Code/data/` (PNG renders);
@@ -19,9 +21,9 @@ mean EEPN distortion power of LO-PC. Fast builds include pre-built PDFs (`\tikzp
 
 | Fig. | Label | tikz | Data (scratch) | Script | Status |
 |---|---|---|---|---|---|
-| 7 | `fig:instantaneous:eigenvalues` | `tikz/eigenvalues.tex` | `data/eigenvalues/` | `export_eigenvalues_for_paper.m` (now LOPC, CPR, TR, AF P = 8; `EEPN_EIG_SAVE=1`, `EEPN_EIG_DIR`) | final data |
-| 8 | `fig:instantaneous:ccdf` | `tikz/ccdf_distortion_power.tex` | `data/ccdf_instantaneous_power/` | `compare_compensation_schemes_deep_tail.m` | placeholder: data of 2026-10-01 with an older Terrestrial preset (N_CD = 8873) and P = 10; re-run with the current preset and P = 8 |
-| 9 | `fig:instantaneous:error_power` | `tikz/ccdf_error_power.tex` | `data/ccdf_error_power/` | `export_error_power_ccdf_for_paper.m` (new; theory always, simulation with `EEPN_ERRCCDF_SIM=1`) | theory final (P = 8); simulation placeholder from `Tex_Code/data/blocklength/` (shaped only, no P = 8) |
+| 7 | `fig:instantaneous:eigenvalues` | `tikz/eigenvalues.tex` | `data/eigenvalues/` | `export_eigenvalues_for_paper.m` (LOPC, CPR, TR, AF8; files `AF8_*` after re-export) | final data |
+| 8 | `fig:instantaneous:ccdf` | `tikz/ccdf_distortion_power.tex` | `data/ccdf_instantaneous_power/` | `compare_compensation_schemes_deep_tail.m` | placeholder: data of 2026-10-01 with an older Terrestrial preset (N_CD = 8873) and P = 10. The script is set to P = 8 (scheme `AF8`, files `AF8_*.csv`); production run open, then switch the tikz case `AF` to `AF8` |
+| 9 | `fig:instantaneous:error_power` | `tikz/ccdf_error_power.tex` | `data/ccdf_error_power/` | `export_error_power_ccdf_for_paper.m` (theory always, simulation with `run_simulation = true`) | theory final (P = 8); simulation placeholder from `Tex_Code/data/blocklength/` (shaped only, no P = 8) |
 
 ## Main text
 
@@ -38,14 +40,14 @@ mean EEPN distortion power of LO-PC. Fast builds include pre-built PDFs (`\tikzp
 | 9 | `fig:instantaneous:acf` | `tikz/error_power_acf.tex` | `data/error_power_acf/` | `export_error_power_acf_for_paper.m` |
 | 10 | `fig:statistics:psd` | `tikz/error_power_psd.tex` | `data/error_power_acf/` | `export_error_power_acf_for_paper.m` |
 | 11 | `fig:block:ccdf` | `figures/CCDF_Blocklänge.png` | `Tex_Code/data/blocklength/` | `export_blocklength_for_paper.m` + `export_blocklength_compound_for_paper.m` (PNG render of `Tex_Code/tikz/blocklength_ccdf_regimes.tex`) |
-| 12 | `fig:block:awgn` | `figures/EEPN_AWGN_PDF.png` | -- | `plot_awgn_combination_pdf.m` (writes the PNG to `eepn_jlt_scratch_awgn_pdf/figures/`) |
+| 12 | `fig:block:awgn` | `figures/EEPN_AWGN_PDF.png` | -- | `plot_awgn_combination_pdf.m` (CSVs and PNG to `Tex_Code/data/awgn_pdf/`) |
 | 13 | `fig:block:satt` | `figures/CCDF_Satterthwaite.png` | `Tex_Code/data/blocklength/` | `export_satterthwaite_awgn_for_paper.m` (CSV), then `plot_satterthwaite_figures.m` (PNG) |
 | 14 | `fig:block:satt_awgn` | `figures/CCDF_Satterthwaite_AWGN.png` | `Tex_Code/data/blocklength/` | as #13 |
-| 15 | `fig:realization:jitter_psd` | `tikz/realization_jitter_psd.tex` | `data/realization/tr_ff_smoke/` | `smoke_tr_feedforward_tracking.m` (`EEPN_TRFF_SAVE=1`, `EEPN_TRFF_DIR`) |
-| 16 | `fig:realization:tracking` | `tikz/realization_tracking.tex` | `data/realization/tracking_theory.csv`, `tr_ff_smoke/`, `tr_ff_smoke_awgn/` | theory: `export_realization_theory_for_paper.m`; markers: `smoke_tr_feedforward_tracking.m` (without and with `EEPN_TRFF_SNRDB=13.3`) |
+| 15 | `fig:realization:jitter_psd` | `tikz/realization_jitter_psd.tex` | `data/realization/tr_ff_smoke/` | `smoke_tr_feedforward_tracking.m` (export to `Tex_Code/data/realization/tr_ff/`) |
+| 16 | `fig:realization:tracking` | `tikz/realization_tracking.tex` | `data/realization/tracking_theory.csv`, `tr_ff_smoke/`, `tr_ff_smoke_awgn/` | theory: `export_realization_theory_for_paper.m`; markers: `smoke_tr_feedforward_tracking.m` (`snr_dB = NaN` and `13.3`; folders `tr_ff/`, `tr_ff_awgn/`) |
 | 17 | `fig:mitigation:window` | `figures/compensation/Compensation_window_size.png` | -- | **unknown** (no generating script found in `Code/`) |
 | 18 | `fig:mitigation:order` | `figures/compensation/SNR_vs_Order.png` | -- | **unknown** (no generating script found in `Code/`) |
-| 19 | `fig:realization:block_snr` | `tikz/realization_block_snr.tex` | `data/realization/block_snr_*.csv`, `sim_smoke_v3/` | theory: `export_realization_theory_for_paper.m`; markers: `smoke_realization_block_snr.m` (`EEPN_REAL_SNR_SAVE=1`, `EEPN_REAL_SNR_DIR`) |
+| 19 | `fig:realization:block_snr` | `tikz/realization_block_snr.tex` | `data/realization/block_snr_*.csv`, `sim_smoke_v3/` | theory: `export_realization_theory_for_paper.m`; markers: `smoke_realization_block_snr.m` (export to `Tex_Code/data/realization/block_snr_simulation/`) |
 | 20 | `fig:realization:fred_sf` | `figures/fred/TE_SF_LF_fraction.png`, `TE_SF_SNR.png` | -- | external (co-author Fred), not in `Code/` |
 
 ## Commented out in the paper

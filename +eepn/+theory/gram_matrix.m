@@ -1,27 +1,16 @@
-function A = gram_matrix(scheme, N, P)
+function A = gram_matrix(scheme, N)
 %GRAM_MATRIX Gram matrix A of the EEPN distortion power for one compensation scheme.
-%   A = eepn.theory.gram_matrix(scheme, N)
-%   A = eepn.theory.gram_matrix('order', N, P)
-%   returns the N x N matrix A = H'*H/N_CD with sigma2_EEPN = Delta_phi'*A*Delta_phi, where
-%   Delta_phi holds the N phase increments of the CD window and H is the residual map of the
-%   scheme (paper Sec. VI). N is the paper N = cfg.CD_memory; the window has N_CD = N + 1 samples.
-%
-%   scheme  'LO'     LO phase cancellation
-%           'CPR'    compensation of order P = 0
-%           'TR'     timing recovery, compensation of order P = 1
-%           'order'  compensation of order P (least-squares polynomial fit of degree P)
+%   A = eepn.theory.gram_matrix(scheme, N) returns the N x N matrix A = H'*H/N_CD with
+%   sigma2_EEPN,l = Delta_phi'*A*Delta_phi, where Delta_phi holds the N phase increments of the CD
+%   window and H is the residual map of the scheme (paper Sec. VI). scheme is a name of
+%   eepn.theory.compensation_order ('LOPC', 'CPR', 'TR', 'AF<P>'). N is the paper N = cfg.CD_memory;
+%   the window has N_CD = N + 1 samples.
 
-    switch scheme
-        case 'LO'
-            residual_map = lo_phase_cancellation_residual_map(N);
-        case 'CPR'
-            residual_map = polynomial_fit_residual_map(N, 0);
-        case 'TR'
-            residual_map = polynomial_fit_residual_map(N, 1);
-        case 'order'
-            residual_map = polynomial_fit_residual_map(N, P);
-        otherwise
-            error('eepn:theory:unknownScheme', 'Unknown scheme "%s".', scheme);
+    P = eepn.theory.compensation_order(scheme);
+    if isnan(P)
+        residual_map = lo_phase_cancellation_residual_map(N);
+    else
+        residual_map = polynomial_fit_residual_map(N, P);
     end
     A = (residual_map.'*residual_map)/(N + 1);
 end

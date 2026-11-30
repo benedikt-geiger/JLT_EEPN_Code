@@ -44,7 +44,7 @@ cfg.compensation_order = 1;                 % timing recovery = order-1 adaptive
 cfg.num_transmission_symbols = 1;
 cfg = init_parameter(cfg);
 
-cases = {'LO', 'CPR', 'TR'};
+cases = {'LOPC', 'CPR', 'TR'};
 case_files = {'LOPC', 'CPR', 'TR'};
 scheme_names = {'LO_phase_cancellation', 'CPR', 'full_compensation'};
 L_multipliers = [0.25 0.5 1 2 4 8];         % CCDF block lengths in multiples of N_CD (coarse-grid rounded)

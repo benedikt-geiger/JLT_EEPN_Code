@@ -1,379 +1,138 @@
-%COMPARE_COMPENSATION_SCHEMES_DEEP_TAIL Instantaneous-power CCDF of the four
-%receiver stages (LO-PC, CPR, timing recovery, adaptive filtering), pushed
-%further into the tail than compare_compensation_schemes.m, and exported as
-%CSV for the paper figure Tex_Code/tikz/ccdf_instantaneous_power.tex.
+%COMPARE_COMPENSATION_SCHEMES_DEEP_TAIL CCDF of the EEPN distortion power sigma2_EEPN,l for the
+%compensation schemes of paper Tab. II (fig:instantaneous:ccdf).
 %
-%   Three curves per stage, as in Tex_Code/tex_files/04_mitigation.tex
-%   (idealized, genie-aided receivers -> every mode below is 'phase_based'):
-%     Simulation - full signal chain, error power via movvar over
-%                  cfg.block_length_SNR_evaluation symbols.
-%     Model      - instantaneous TGN model power from the same Rx_phi.
-%     Theory     - generalized chi-square CCDF (saddlepoint); no sampling noise.
-%   Model_block is a diagnostic only: the model power averaged over the same
-%   block as the simulation, i.e. the like-for-like counterpart of the
-%   Simulation curve (see Code/README.md on modelPower vs. errorPower).
+%   Each scheme in schemes is simulated in each receiver mode in modes (LO-PC only genie-aided).
+%   Simulation  full signal chain; the EEPN distortion power is estimated by the moving variance
+%               of the EEPN-induced error over cfg.block_length_SNR_evaluation symbols, which
+%               averages out the data-induced fluctuation of the instantaneous EEPN error power
+%   Model       EEPN distortion power of the TGN model from the same LO phase;
+%               model_block: its moving average over the same block as the simulation
+%   Theory      saddlepoint CCDF of the generalized chi-square (no sampling noise)
+%   The CCDFs are pooled over M independent replications on a threshold grid fixed by the theory;
+%   the band is a bootstrap over the replications.
 %
-%   compare_compensation_schemes.m builds its CCDF with ecdf on all raw
-%   samples of one run (2e5 symbols, 2*N_CD discarded at both ends). Here
-%   the approach of compare_CPR_modes_deep_tail.m is applied to the full
-%   chain: a threshold grid fixed from the theory, per replication only the
-%   counts-above-threshold plus running sum/sum-of-squares are kept (never
-%   the raw samples), and a bootstrap over M independent replications gives
-%   the confidence band. Replications run in parallel (parfor); every one
-%   seeds rng(seed_offset + r), so the result does not depend on the number
-%   of workers.
-%
-%   Export (profile 'production'): Tex_Code/data/ccdf_instantaneous_power/
-%     <stage>_simulation.csv, <stage>_model.csv, <stage>_model_block.csv
-%         header Power,CCDF,CCDF_lo,CCDF_hi
-%     <stage>_theory.csv     header Power,CCDF
-%     run_parameters.txt     all parameters of this run
-%   with <stage> in LOPC, CPR, TR, AF. Rows of the Monte Carlo curves end
-%   where fewer than min_hit_reps (10) independent replications still
-%   contain an exceedance of the threshold.
+%   Export: <scheme>_<kind>.csv (Power,CCDF,CCDF_lo,CCDF_hi) with kind model, model_block,
+%   simulation (genie-aided) or simulation_<mode>; <scheme>_theory.csv (Power,CCDF);
+%   run_info_<script>.json.
 
 clear; close all;
 addpath('..'); addpath('../configs');
 
-% Write results to disk (.mat in Code/results/, CSV in Tex_Code/data/)? Default false: a plain run
-% only computes, prints and plots. Set to true deliberately for a (re-)export.
-save_results = false;
-if strcmp(getenv('EEPN_DEEP_TAIL_SAVE'), '1')    % same switch for matlab -batch runs
-    save_results = true;
-end
+save_results = false;   % set to true only to overwrite the exported data, then back to false
 
-% 'smoke' (sanity run) | 'timing' | 'production'. Set via the environment
-% variable EEPN_DEEP_TAIL_PROFILE (e.g. for matlab -batch), default 'smoke'.
-profile_name = getenv('EEPN_DEEP_TAIL_PROFILE');
-if isempty(profile_name)
-    profile_name = 'smoke';
-end
-
-%% Profile: replication count and length
-switch profile_name
+%% Parameters
+run_profile = 'smoke';                      % 'smoke' (about 15 s) | 'timing' | 'production' (about 30 min)
+switch run_profile
     case 'smoke'
-        M = 4;                              % Independent replications
-        N_sim = 4e5;                        % Modulation symbols per replication
-        num_workers = 0;                    % 0 = sequential on the client (no pool)
-    case 'timing'                           % Production symbol count, 2 replications: timing/memory check
-        M = 2;
-        N_sim = 2e6;
-        num_workers = 0;
+        M = 4; N_sim = 4e5; num_workers = 0;
+    case 'timing'                           % production length, 2 replications: timing and memory check
+        M = 2; N_sim = 2e6; num_workers = 0;
     case 'production'
-        % Measured throughput: ~8.6 s per 1e6 symbols with 2 workers (the
-        % local 'Processes' cluster profile allows at most 2), so M = 200
-        % takes about 29 min. N_sim = 1e6 (not 2e6) halves the memory per
-        % worker; the 2*N_CD discarded per replication are only ~3.5 %.
-        M = 200;
-        N_sim = 1e6;
-        num_workers = -1;                   % -1 = choose from available memory
+        M = 200; N_sim = 1e6; num_workers = 2;   % 2 = worker limit of the local cluster profile
     otherwise
-        error('Unknown profile_name "%s".', profile_name);
+        error('Unknown run_profile "%s".', run_profile);
 end
-seed_offset = 0;                            % Replication r uses rng(seed_offset + r)
+out_dir = eepn.io.export_folder('ccdf_instantaneous_power', run_profile);   % Tex_Code/data only for 'production'
 
-% Optional overrides from the environment (matlab -batch, quick tests):
-% EEPN_DEEP_TAIL_M, EEPN_DEEP_TAIL_N, EEPN_DEEP_TAIL_WORKERS.
-if ~isempty(getenv('EEPN_DEEP_TAIL_M')), M = str2double(getenv('EEPN_DEEP_TAIL_M')); end
-if ~isempty(getenv('EEPN_DEEP_TAIL_N')), N_sim = str2double(getenv('EEPN_DEEP_TAIL_N')); end
-if ~isempty(getenv('EEPN_DEEP_TAIL_WORKERS')), num_workers = str2double(getenv('EEPN_DEEP_TAIL_WORKERS')); end
-if strcmp(profile_name, 'production') && ~save_results
-    warning('compare_compensation_schemes_deep_tail:NotSaved', ...
-        'Profile "production" with save_results = false: this run will NOT write any files.');
-end
+schemes = {'LOPC', 'CPR', 'TR', 'AF8'};     % paper Tab. II; AF<P> = compensation of order P
+modes = {'genie'};                          % receiver realization: 'genie' | 'data_aided' | 'blind'
 
-%% System configuration
-system_name = 'Terrestrial';                % 'ZR' | 'ZRplus' | 'Submarine' | 'Terrestrial', see configs/system_config.m
-cfg = system_config(system_name);           % cfg.snr = 1300 dB (noise-free; isolates EEPN), system_config(..., 'UseSNR', true) adds the AWGN of the config
-
-%% Parameters (same system and receiver settings as compare_compensation_schemes.m)
-cfg.mod_order = 16;                         % Modulation format
-cfg.oversampling_factor = 2;                % Oversampling factor
-
-cfg.RRC_roll_off = 0.01;                    % RRC roll-off (pulse shaping & matched filter)
-cfg.RRC_span = 200;                         % RRC span in symbols
-
-cfg.num_transmission_symbols = N_sim;       % Number of modulation symbols
-
-cfg.block_length_SNR_evaluation = 1000;     % Moving-variance window for error-power estimation
-
-% Idealized, genie-aided receiver stages (Tex_Code/tex_files/04_mitigation.tex).
-% compare_compensation_schemes.m uses CPR_mode = 'data_aided' instead.
-cfg.CPR_mode = 'phase_based';
-cfg.timing_recovery_mode = 'phase_based';
-cfg.full_compensation_mode = 'phase_based';
-
-cfg.compensation_order = 10;                % Polynomial order of the adaptive-filtering stage
-cfg.compensation_filter_taps = 60;          % One-sided FIR taps (see compare_timing_recovery_modes.m)
-cfg.compensation_block_length = 1000;       % Block length for the overlap-add FDPE filter
-cfg.compensation_block_overlap = 0.95;      % Block overlap ratio for the overlap-add FDPE filter
-
+cfg = system_config('Terrestrial');         % physical system, noise-free: isolates EEPN
+cfg = paper_receiver_config(cfg);           % pulse shaping and receiver filters of all paper figures
+cfg.mod_order = 16;
+cfg.num_transmission_symbols = N_sim;
+cfg.block_length_SNR_evaluation = 1000;     % window of the moving variance of the EEPN-induced error
 cfg = init_parameter(cfg);
-cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);   % >= one filter block (the overlap-add filter leaves the first/last block half empty; matters for N_CD < 500, e.g. 'ZR')
+% At least one filter block: the overlap-add filter leaves the first and last block half empty.
+cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);
 
-stage_names = {'LOPC', 'CPR', 'TR', 'AF'};
-num_stages = numel(stage_names);
-kind_names = {'simulation', 'model', 'model_block'};
+% Curves per scheme: the two model curves, then one simulation per mode. The genie-aided simulation
+% keeps the file name <scheme>_simulation.csv that the paper figure reads.
+kind_names = [{'model', 'model_block'}, strcat('simulation_', modes)];
+kind_names(strcmp(kind_names, 'simulation_genie')) = {'simulation'};
+num_schemes = numel(schemes);
 num_kinds = numel(kind_names);
 
-fprintf('Profile "%s": M = %d replications x %g symbols, CD_memory = %d symbols, discard = %d symbols\n', ...
-    profile_name, M, N_sim, cfg.CD_memory, cfg.discard_symbols_analysis);
-
-%% Theory per stage: eigenvalues, moments, and the threshold grid
-% The grid is fixed up front from the theory (never derived from data). It
-% starts at a small fraction of the mean and ends where the theoretical CCDF
-% falls below target_ccdf_depth. The same grid is used for the counts of
-% all replications and for the exported theory curve.
-NumGridPoints = 500;
-target_ccdf_depth = 1e-9;
-grid_start_fraction = 0.02;                 % Grid starts at this fraction of the mean
-
-lambda = cell(1, num_stages);
-lambda{1} = calculate_theoretical_eigenvalues_LO_phase_cancellation(cfg);
-lambda{2} = calculate_theoretical_eigenvalues_CPR(cfg);
-lambda{3} = calculate_theoretical_eigenvalues_compensation(cfg, 1);
-lambda{4} = calculate_theoretical_eigenvalues_compensation(cfg, cfg.compensation_order);
-
-mean_theory = zeros(1, num_stages);
-var_theory = zeros(1, num_stages);
-t_grid = zeros(NumGridPoints, num_stages);
-ccdf_theory = zeros(NumGridPoints, num_stages);
-
-tic;
-for s = 1:num_stages
-    [mean_theory(s), var_theory(s)] = calculate_theoretical_moments(lambda{s}, cfg);
-
-    t_max = mean_theory(s) + 10*sqrt(var_theory(s));
-    while eepn.dist.distortion_power_ccdf(t_max, lambda{s}, cfg) > target_ccdf_depth
-        t_max = t_max*2;
-    end
-    % Tighten the doubled bracket by bisection (in log-CCDF) to about 1 %.
-    t_lo = t_max/2;
-    t_hi = t_max;
-    while t_hi/t_lo > 1.01
-        t_mid = sqrt(t_lo*t_hi);
-        if eepn.dist.distortion_power_ccdf(t_mid, lambda{s}, cfg) > target_ccdf_depth
-            t_lo = t_mid;
-        else
-            t_hi = t_mid;
-        end
-    end
-
-    t_grid(:, s) = linspace(grid_start_fraction*mean_theory(s), t_hi, NumGridPoints).';
-    for g = 1:NumGridPoints
-        ccdf_theory(g, s) = eepn.dist.distortion_power_ccdf(t_grid(g, s), lambda{s}, cfg);
-    end
-end
-fprintf('Theory (eigenvalues, moments, grid, CCDF on %d points x %d stages): %.1f s\n', ...
-    NumGridPoints, num_stages, toc);
-
-%% Parallel pool
-if num_workers < 0
-    try
-        [~, sysmem] = memory;
-        available_gb = sysmem.PhysicalMemory.Available/2^30;
-    catch
-        available_gb = 8;
-    end
-    bytes_per_symbol = 700;                 % Peak memory of one replication, rough upper estimate
-    gb_per_worker = N_sim*bytes_per_symbol/2^30;
-    num_workers = max(1, min(feature('numcores'), floor(0.6*available_gb/gb_per_worker)));
-    fprintf('%.1f GB available, ~%.1f GB per worker -> %d workers\n', available_gb, gb_per_worker, num_workers);
-end
-if num_workers > 0
-    % Stay within the NumWorkers limit of the local 'Processes' cluster
-    % profile (a MATLAB setting of the machine, not changed here).
-    num_workers = min(num_workers, parcluster('Processes').NumWorkers);
-end
-if num_workers > 0
-    pool = gcp('nocreate');
-    if ~isempty(pool) && pool.NumWorkers ~= num_workers
-        delete(pool);
-        pool = [];
-    end
-    if isempty(pool)
-        parpool('Processes', num_workers);
-    end
-end
-
-%% Independent replications: Simulation and Model on the same realization
-% parfor workers cannot print to the client console, so they report finished replications to a DataQueue.
-queue = parallel.pool.DataQueue;
-replication_timer = tic;
-afterEach(queue, @(r) fprintf('Replication %d/%d done (%.0f s elapsed)\n', r, M, toc(replication_timer)));
-
-results = cell(M, 1);
-tic;
-parfor (r = 1:M, num_workers)
-    results{r} = eepn.sim.receiver_stage_power_statistics(cfg, seed_offset + r, t_grid);
-    send(queue, r);
-end
-elapsed = toc;
-fprintf('\nRan M = %d replications in %.1f s (%.1f s per replication, %d workers).\n', ...
-    M, elapsed, elapsed/M, max(num_workers, 1));
-
-%% Pool the replications
-counts_rep = zeros(M, NumGridPoints, num_stages, num_kinds);
-n_rep = zeros(M, num_stages, num_kinds);
-sum_rep = zeros(M, num_stages, num_kinds);
-sumsq_rep = zeros(M, num_stages, num_kinds);
-for r = 1:M
-    counts_rep(r, :, :, :) = results{r}.counts;
-    n_rep(r, :, :) = results{r}.n;
-    sum_rep(r, :, :) = results{r}.sum;
-    sumsq_rep(r, :, :) = results{r}.sumsq;
-end
-clear results;
-
-total_n = squeeze(sum(n_rep, 1));           % num_stages x num_kinds
-mean_mc = squeeze(sum(sum_rep, 1))./total_n;
-var_mc = (squeeze(sum(sumsq_rep, 1)) - squeeze(sum(sum_rep, 1)).^2./total_n)./(total_n - 1);
-
-% Pooled CCDF = total counts above threshold / total samples. The band is a
-% bootstrap over the replications (resample the M replications with
-% replacement, pool, take the 5th/95th percentile): the percentiles of the
-% M per-replication CCDFs themselves would be 0 as soon as one replication
-% sees no exceedance, which caps the depth at the length of one replication.
-% A grid point counts as reliable once at least min_hit_reps independent
-% replications contain an exceedance.
+num_grid_points = 500;
+target_ccdf_depth = 1e-9;                   % the grid ends where the theoretical CCDF reaches this value
+grid_start_fraction = 0.02;                 % the grid starts at this fraction of the mean
 num_bootstrap = 1000;
-min_hit_reps = min(10, M);
-rng(12345);
-bootstrap_weights = zeros(num_bootstrap, M);        % times replication r is drawn in resample b
-for b = 1:num_bootstrap
-    bootstrap_weights(b, :) = histcounts(randi(M, 1, M), 0.5:1:M+0.5);
+min_hit_runs = min(10, M);                  % keep grid points with exceedances in at least this many replications
+
+%% Theory (one threshold grid and theory curve per scheme; independent of the receiver mode)
+thresholds = zeros(num_grid_points, num_schemes);
+ccdf_theory = zeros(num_grid_points, num_schemes);
+mean_theory = zeros(1, num_schemes);
+for s = 1:num_schemes
+    lambda = eepn.theory.derived_eigenvalues(cfg, schemes{s});
+    [thresholds(:, s), ccdf_theory(:, s), mean_theory(s)] = eepn.dist.saddlepoint_ccdf_grid( ...
+        lambda, cfg, num_grid_points, target_ccdf_depth, grid_start_fraction);
 end
 
-ccdf_pooled = zeros(NumGridPoints, num_stages, num_kinds);
-ccdf_lo = zeros(NumGridPoints, num_stages, num_kinds);
-ccdf_hi = zeros(NumGridPoints, num_stages, num_kinds);
-reliable = false(NumGridPoints, num_stages, num_kinds);
-for s = 1:num_stages
+%% Simulation
+replications = eepn.sim.run_replications( ...
+    @(seed) eepn.sim.distortion_power_statistics(cfg, schemes, modes, seed, thresholds), M, num_workers);
+mean_mc = squeeze(sum(replications.sum, 1)./sum(replications.n, 1));   % scheme x kind
+
+curves = cell(num_schemes, num_kinds);      % stays empty for LO-PC in modes other than genie
+for s = 1:num_schemes
     for k = 1:num_kinds
-        counts_sk = counts_rep(:, :, s, k);
-        ccdf_pooled(:, s, k) = sum(counts_sk, 1).'/total_n(s, k);
-        ccdf_boot = (bootstrap_weights*counts_sk)./(bootstrap_weights*n_rep(:, s, k));
-        ccdf_lo(:, s, k) = eepn.stats.percentile_across_runs(ccdf_boot, 5);
-        ccdf_hi(:, s, k) = eepn.stats.percentile_across_runs(ccdf_boot, 95);
-        reliable(:, s, k) = sum(counts_sk > 0, 1).' >= min_hit_reps;
+        if isnan(replications.n(1, s, k)), continue; end
+        curves{s, k} = eepn.stats.pooled_ccdf(replications.counts(:, :, s, k), replications.n(:, s, k), ...
+                                              num_bootstrap, min_hit_runs);
     end
 end
-
-%% Mean and variance: Simulation vs. Model vs. Theory
-for s = 1:num_stages
-    fprintf('%-4s mean: Sim=%.3e, Model=%.3e, Model_block=%.3e, Theory=%.3e | var: Sim=%.3e, Model=%.3e, Theory=%.3e\n', ...
-        stage_names{s}, mean_mc(s, 1), mean_mc(s, 2), mean_mc(s, 3), mean_theory(s), ...
-        var_mc(s, 1), var_mc(s, 2), var_theory(s));
-end
-assert(all(diff(mean_mc(:, 2)) <= 0), 'Expected mean(LO-PC) >= mean(CPR) >= mean(TR) >= mean(AF).');
-disp('Sanity check passed: LO-PC >= CPR >= timing recovery >= adaptive filtering.');
-
-%% Tail agreement: threshold power at fixed CCDF levels (reliable rows only)
-levels = [1e-1 1e-2 1e-3 1e-4];
-fprintf('\nThreshold power at CCDF level; ratios Sim/Model_block and Model/Theory (NaN = not reached):\n');
-fprintf('%-4s', 'stage');
-for lv = levels
-    fprintf('  %8s %8s', sprintf('S/Mb@%.0e', lv), sprintf('M/Th@%.0e', lv));
-end
-fprintf('\n');
-for s = 1:num_stages
-    fprintf('%-4s', stage_names{s});
-    for lv = levels
-        t_sim = eepn.dist.quantile_from_ccdf(t_grid(:, s), ccdf_pooled(:, s, 1).*reliable(:, s, 1), lv);
-        t_mb = eepn.dist.quantile_from_ccdf(t_grid(:, s), ccdf_pooled(:, s, 3).*reliable(:, s, 3), lv);
-        t_mod = eepn.dist.quantile_from_ccdf(t_grid(:, s), ccdf_pooled(:, s, 2).*reliable(:, s, 2), lv);
-        t_th = eepn.dist.quantile_from_ccdf(t_grid(:, s), ccdf_theory(:, s), lv);
-        fprintf('  %8.3f %8.3f', t_sim/t_mb, t_mod/t_th);
+for s = 1:num_schemes
+    fprintf('%-4s mean EEPN distortion power: theory %.3e, model %.3e', schemes{s}, mean_theory(s), mean_mc(s, 1));
+    for k = 3:num_kinds
+        fprintf(', %s %.3e', kind_names{k}, mean_mc(s, k));
     end
     fprintf('\n');
 end
 
-reached_depth = zeros(num_stages, num_kinds);
-for s = 1:num_stages
-    for k = 1:num_kinds
-        reached_depth(s, k) = min([1; ccdf_pooled(reliable(:, s, k), s, k)]);
+%% Quick look (paper figure: tikz/ccdf_distortion_power.tex in eepn_jlt_shared)
+colors = lines(num_schemes);
+figure; hold on;
+scheme_lines = gobjects(1, num_schemes);
+for s = 1:num_schemes
+    scheme_lines(s) = plot(thresholds(:, s), ccdf_theory(:, s), ':', 'Color', colors(s, :));
+    model = curves{s, 1};
+    plot(thresholds(model.reliable, s), model.ccdf(model.reliable), '--', 'Color', colors(s, :));
+    for k = 3:num_kinds
+        if isempty(curves{s, k}), continue; end
+        simulation = curves{s, k};
+        plot(thresholds(simulation.reliable, s), simulation.ccdf(simulation.reliable), '-', 'Color', colors(s, :));
     end
 end
-fprintf('\nReached CCDF depth (smallest exported value), rows = stages, columns = Sim/Model/Model_block:\n');
-disp(reached_depth);
+set(gca, 'YScale', 'log'); grid on;
+xlabel('EEPN distortion power'); ylabel('CCDF');
+title('solid: simulation, dashed: model, dotted: theory');
+legend(scheme_lines, schemes);
 
 %% Export
 if save_results
-    script_dir = fileparts(mfilename('fullpath'));
-    if strcmp(profile_name, 'production')
-        out_dir = fullfile(script_dir, '..', '..', 'Tex_Code', 'data', 'ccdf_instantaneous_power');
-    else
-        out_dir = fullfile(tempdir, 'ccdf_instantaneous_power_smoke');
-    end
-    if ~exist(out_dir, 'dir')
-        mkdir(out_dir);
-    end
-
-    for s = 1:num_stages
+    if ~isfolder(out_dir), mkdir(out_dir); end
+    written_files = {};
+    for s = 1:num_schemes
         for k = 1:num_kinds
-            valid = reliable(:, s, k);
-            eepn.io.write_csv(fullfile(out_dir, sprintf('%s_%s.csv', stage_names{s}, kind_names{k})), ...
-                'Power,CCDF,CCDF_lo,CCDF_hi', ...
-                [t_grid(valid, s), ccdf_pooled(valid, s, k), ccdf_lo(valid, s, k), ccdf_hi(valid, s, k)]);
+            if isempty(curves{s, k}), continue; end
+            curve = curves{s, k};
+            keep = curve.reliable;
+            file_name = sprintf('%s_%s.csv', schemes{s}, kind_names{k});
+            eepn.io.write_csv(fullfile(out_dir, file_name), 'Power,CCDF,CCDF_lo,CCDF_hi', ...
+                [thresholds(keep, s), curve.ccdf(keep), curve.ccdf_lo(keep), curve.ccdf_hi(keep)]);
+            written_files{end+1} = file_name; %#ok<SAGROW>
         end
-        valid = isfinite(ccdf_theory(:, s)) & ccdf_theory(:, s) > 0;
-        eepn.io.write_csv(fullfile(out_dir, sprintf('%s_theory.csv', stage_names{s})), ...
-            'Power,CCDF', [t_grid(valid, s), ccdf_theory(valid, s)]);
+        keep = isfinite(ccdf_theory(:, s)) & ccdf_theory(:, s) > 0;
+        file_name = sprintf('%s_theory.csv', schemes{s});
+        eepn.io.write_csv(fullfile(out_dir, file_name), 'Power,CCDF', [thresholds(keep, s), ccdf_theory(keep, s)]);
+        written_files{end+1} = file_name; %#ok<SAGROW>
     end
-
-    fid = fopen(fullfile(out_dir, 'run_parameters.txt'), 'w');
-    fprintf(fid, 'script = Paper_Figures/compare_compensation_schemes_deep_tail.m\n');
-    fprintf(fid, 'profile = %s\n', profile_name);
-    fprintf(fid, 'date = %s\n', char(datetime('now', 'Format', 'yyyy-MM-dd HH:mm:ss')));
-    fprintf(fid, 'matlab_version = %s\n', version);
-    fprintf(fid, 'replications_M = %d\n', M);
-    fprintf(fid, 'symbols_per_replication = %g\n', N_sim);
-    fprintf(fid, 'seeds = rng(%d + r), r = 1..%d\n', seed_offset, M);
-    fprintf(fid, 'num_workers = %d\n', num_workers);
-    fprintf(fid, 'grid_points = %d, grid from %.2f x theoretical mean to theoretical CCDF = %g\n', ...
-        NumGridPoints, grid_start_fraction, target_ccdf_depth);
-    fprintf(fid, 'band = 5th/95th percentile of %d bootstrap resamples of the %d replications (rng 12345)\n', num_bootstrap, M);
-    fprintf(fid, 'rows kept while at least %d replications contain an exceedance\n', min_hit_reps);
-    fprintf(fid, 'simulation = full chain, receiver modes phase_based, error power by movvar(block = %d)\n', ...
-        cfg.block_length_SNR_evaluation);
-    fprintf(fid, 'model = instantaneous TGN model power + system noise; model_block = movmean of it over the same block\n');
-    fprintf(fid, 'theory = saddlepoint CCDF of the generalized chi-square (EEPN power only, no system noise)\n');
-    cfg_fields = fieldnames(cfg);
-    for i = 1:numel(cfg_fields)
-        value = cfg.(cfg_fields{i});
-        if ischar(value)
-            fprintf(fid, 'cfg.%s = %s\n', cfg_fields{i}, value);
-        elseif isnumeric(value) && isscalar(value)
-            fprintf(fid, 'cfg.%s = %.10g\n', cfg_fields{i}, value);
-        end
-    end
-    for s = 1:num_stages
-        fprintf(fid, 'stage %s: mean Sim/Model/Model_block/Theory = %.4e / %.4e / %.4e / %.4e, var Sim/Model/Theory = %.4e / %.4e / %.4e\n', ...
-            stage_names{s}, mean_mc(s, 1), mean_mc(s, 2), mean_mc(s, 3), mean_theory(s), ...
-            var_mc(s, 1), var_mc(s, 2), var_theory(s));
-        fprintf(fid, 'stage %s: total samples (autocorrelated) Sim/Model = %d / %d, reached CCDF Sim/Model = %.2e / %.2e\n', ...
-            stage_names{s}, total_n(s, 1), total_n(s, 2), reached_depth(s, 1), reached_depth(s, 2));
-    end
-    fclose(fid);
-    fprintf('\nExported to %s\n', out_dir);
-else
-    fprintf('save_results = false: nothing written to disk (set save_results = true at the top of the script to export).\n');
+    parameters = struct('run_profile', run_profile, 'replications_M', M, 'symbols_per_replication', N_sim, ...
+        'seeds', 'rng(r) for replication r', 'num_workers', num_workers, ...
+        'schemes', {schemes}, 'modes', {modes}, 'kinds', {kind_names}, ...
+        'num_grid_points', num_grid_points, 'target_ccdf_depth', target_ccdf_depth, ...
+        'grid_start_fraction', grid_start_fraction, 'num_bootstrap', num_bootstrap, 'min_hit_runs', min_hit_runs);
+    summary = struct('mean_theory', mean_theory, 'mean_per_scheme_and_kind', mean_mc);
+    eepn.io.write_run_info(out_dir, mfilename('fullpath'), parameters, cfg, written_files, summary);
 end
-
-%% Quick look (the paper figure is Tex_Code/tikz/ccdf_instantaneous_power.tex)
-stage_colors = lines(num_stages);
-figure(); hold on;
-for s = 1:num_stages
-    for k = 1:2
-        style = {'-', '--'};
-        semilogy(t_grid(reliable(:, s, k), s), ccdf_pooled(reliable(:, s, k), s, k), style{k}, ...
-            'Color', stage_colors(s, :), 'LineWidth', 1.5);
-    end
-    valid = isfinite(ccdf_theory(:, s)) & ccdf_theory(:, s) > 0;
-    semilogy(t_grid(valid, s), ccdf_theory(valid, s), ':', 'Color', stage_colors(s, :), 'LineWidth', 1.5);
-end
-set(gca, 'YScale', 'log');
-ylim([min(reached_depth(:, 1))/3 1]);
-xlabel('Distortion power'); ylabel('CCDF'); grid on;
-title(sprintf('CCDF of the instantaneous EEPN power (%s): solid = Sim, dashed = Model, dotted = Theory', profile_name));
-legend(stage_names, 'Location', 'northeast');

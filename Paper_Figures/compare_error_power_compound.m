@@ -1,138 +1,80 @@
-%COMPARE_ERROR_POWER_COMPOUND Distribution of the per-symbol error power
-%|e_l|^2 (paper: e_l = y_l - x_l) for probabilistically shaped 64QAM.
+%COMPARE_ERROR_POWER_COMPOUND CCDF of the instantaneous EEPN error power |e_l|^2 on an absolute axis,
+%shaped vs. uniform 64QAM (earlier PNG version of fig:instantaneous:error_power; the paper figure now
+%comes from export_error_power_ccdf_for_paper.m).
 %
-%   Paper Sec. V-C: for Gaussian symbols, e_l given the phase is CN(0, sigma2_l),
-%   so |e_l|^2 follows the compound distribution
-%       Pr{|e_l|^2 > z} = E{ exp(-z / sigma2_EEPN,l) }.
-%   This script compares, for LO-PC, CPR (P=0), TR (P=1) and AF (P=10):
-%     - full-chain simulation with Maxwell-Boltzmann shaped 64QAM (thick solid),
-%     - full-chain simulation with uniform 64QAM (dashed),
-%     - compound theory from the generalized chi-square distribution of
-%       sigma2_EEPN,l (thin solid, eigenvalues of calculate_theoretical_*),
-%     - AWGN with the same mean power E{sigma2_EEPN,l} (dotted).
-%   Color = scheme, line style = curve type; absolute error power on a log axis.
+%   Simulation  full chain with genie-aided receivers, Maxwell-Boltzmann shaped and uniform 64QAM
+%   Theory      compound distribution Pr{|e_l|^2 > z} = E{exp(-z/sigma2_EEPN,l)} from the derived
+%               eigenvalues, and AWGN with the same mean power (exponential)
 %
-%   Mapping: cfg.compensation_order = P, cfg.CD_memory+1 = N_CD.
-%   Writes nothing unless save_results = true (then only the PNG).
+%   Export: PNG of the figure and run_info_<script>.json.
 
 clear; close all;
 addpath('..'); addpath('../configs');
-rng(11);
 
-save_results = false;                        % true: export the PNG to png_path
-png_path = fullfile(tempdir, 'compare_error_power_compound.png');
+save_results = false;   % set to true only to overwrite the exported data, then back to false
 
-%% System configuration
-cfg = system_config('Terrestrial');          % noise-free (cfg.snr = 1300 dB): isolates EEPN
+%% Parameters
+out_dir = tempdir;
+png_name = 'compare_error_power_compound.png';
+
+schemes = {'LOPC', 'CPR', 'TR', 'AF10'};    % paper Tab. II; AF<P> = compensation of order P
+entropy_bits = 5;                           % entropy of the shaped 64QAM per 2D symbol
+thresholds = logspace(-5, 1, 400);          % instantaneous EEPN error power |e_l|^2
+
+cfg = system_config('Terrestrial');         % physical system, noise-free: isolates EEPN
+cfg = paper_receiver_config(cfg);
 cfg.mod_order = 64;
-cfg.oversampling_factor = 2;
-cfg.RRC_roll_off = 0.01;
-cfg.RRC_span = 200;
 cfg.num_transmission_symbols = 1e6;
-entropy_target = 5;                          % bit per 2D symbol of the shaped 64QAM
-
-cfg.CPR_window_length = 500;
-cfg.CPR_mode = 'phase_based';
-cfg.compensation_order = 10;
-cfg.compensation_filter_taps = 60;
-cfg.compensation_block_length = 1000;
-cfg.compensation_block_overlap = 0.95;
-cfg.timing_recovery_mode = 'phase_based';
-cfg.timing_recovery_data_aided_algorithm = 'xcorr_fft';
-cfg.timing_recovery_akf_length = 30;
-cfg.timing_recovery_xcorr_block_length = 450;
-cfg.full_compensation_mode = 'phase_based';
-cfg.full_compensation_data_aided_algorithm = 'xcorr_fft';
-cfg.full_compensation_akf_length = 50;
 cfg = init_parameter(cfg);
-discard_n = max(2*cfg.CD_memory, cfg.compensation_block_length);
-cut = @(x) x(discard_n+1:end-discard_n);
+% At least one filter block: the overlap-add filter leaves the first and last block half empty.
+cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);
 
-%% Shaped 64QAM (Maxwell-Boltzmann)
-const = qammod((0:cfg.mod_order-1).', cfg.mod_order);
-mb = @(nu) exp(-nu*abs(const).^2)/sum(exp(-nu*abs(const).^2));
-H = @(p) -sum(p.*log2(p));
-nu = fzero(@(nu) H(mb(nu)) - entropy_target, [0 1]);
-p = mb(nu);
-const = const/sqrt(sum(p.*abs(const).^2));   % unit average power
-idx = discretize(rand(cfg.num_transmission_symbols, 1), [0; cumsum(p)]);
-fprintf('MB-64QAM: nu = %.4f, entropy = %.3f bit, E|x|^4 = %.3f (Gauss: 2)\n', ...
-    nu, H(p), sum(p.*abs(const).^4));
+num_schemes = numel(schemes);
 
-%% Full chain, shaped symbols
-tic;
-cfg.Tx_symbols = const(idx);
-[Rx, Tx, Rx_phi, Rx_up] = generate_received_symbols(cfg);
-names = {'LO-PC', 'CPR ($P=0$)', 'TR ($P=1$)', sprintf('AF ($P=%d$)', cfg.compensation_order)};
-e = cell(1, 4);
-e{1} = LO_phase_cancellation(Rx, Rx_phi, cfg) - Tx;
-e{2} = CPR(Rx, Tx, Rx_phi, cfg) - Tx;
-e{3} = timing_recovery(Rx, Rx_up, Tx, Rx_phi, cfg) - Tx;
-e{4} = full_compensation(Rx, Tx, Rx_phi, cfg) - Tx;
-fprintf('Shaped chain: %.1f s\n', toc);
-
-%% Full chain, uniform 64QAM (same phase-noise statistics, new realization)
-tic;
-cfg.Tx_symbols = [];
-[Rx, Tx, Rx_phi, Rx_up] = generate_received_symbols(cfg);
-e_unif = cell(1, 4);
-e_unif{1} = LO_phase_cancellation(Rx, Rx_phi, cfg) - Tx;
-e_unif{2} = CPR(Rx, Tx, Rx_phi, cfg) - Tx;
-e_unif{3} = timing_recovery(Rx, Rx_up, Tx, Rx_phi, cfg) - Tx;
-e_unif{4} = full_compensation(Rx, Tx, Rx_phi, cfg) - Tx;
-fprintf('Uniform chain: %.1f s\n', toc);
-
-%% Theory: eigenvalues, mean, compound CCDF (absolute error power)
-lambda = {calculate_theoretical_eigenvalues_LO_phase_cancellation(cfg), ...
-          calculate_theoretical_eigenvalues_CPR(cfg), ...
-          calculate_theoretical_eigenvalues_compensation(cfg, 1), ...
-          calculate_theoretical_eigenvalues_compensation(cfg, cfg.compensation_order)};
-x = logspace(-5, 1, 400);                    % threshold on |e_l|^2
-ccdf_theory = zeros(4, numel(x));
-ccdf_sim = zeros(4, numel(x));
-ccdf_unif = zeros(4, numel(x));
-ccdf_awgn = zeros(4, numel(x));
-mean_theory = zeros(1, 4);
-for c = 1:4
-    mean_theory(c) = calculate_theoretical_moments(lambda{c}, cfg);
-    ccdf_theory(c, :) = eepn.dist.compound_error_power_ccdf(x/mean_theory(c), lambda{c}, mean_theory(c), cfg);
-    ccdf_awgn(c, :) = exp(-x/mean_theory(c));          % AWGN with the same mean power
-    e2 = cut(abs(e{c}).^2);
-    e2u = cut(abs(e_unif{c}).^2);
-    fprintf('%-14s mean|e|^2 / E{sigma2}: MB %.3f, uniform %.3f\n', names{c}, ...
-        mean(e2)/mean_theory(c), mean(e2u)/mean_theory(c));
-    ccdf_sim(c, :) = mean(e2 > x, 1);
-    ccdf_unif(c, :) = mean(e2u > x, 1);
+%% Theory
+lambda = cellfun(@(scheme) eepn.theory.derived_eigenvalues(cfg, scheme), schemes, 'UniformOutput', false);
+mean_theory = cellfun(@(eigenvalues) calculate_theoretical_moments(eigenvalues, cfg), lambda);
+ccdf_compound = zeros(num_schemes, numel(thresholds));
+ccdf_awgn = zeros(num_schemes, numel(thresholds));
+for s = 1:num_schemes
+    ccdf_compound(s, :) = eepn.dist.compound_error_power_ccdf(thresholds/mean_theory(s), lambda{s}, mean_theory(s), cfg);
+    ccdf_awgn(s, :) = exp(-thresholds/mean_theory(s));
 end
 
-%% Plot: color = scheme, line style = curve type
-cols = [0.80 0.15 0.15; 0.20 0.45 0.75; 0.30 0.65 0.25; 0.55 0.30 0.65];
-fig = figure('Position', [100 100 640 480]); hold on;
-for c = 1:4
-    ok = ccdf_sim(c, :) > 0;
-    plot(x(ok), ccdf_sim(c, ok), '-', 'Color', [cols(c, :) 0.35], 'LineWidth', 5);
-    ok = ccdf_unif(c, :) > 0;
-    plot(x(ok), ccdf_unif(c, ok), '--', 'Color', cols(c, :), 'LineWidth', 1.3);
-    plot(x, ccdf_theory(c, :), '-', 'Color', cols(c, :), 'LineWidth', 1.1);
-    plot(x, ccdf_awgn(c, :), ':', 'Color', cols(c, :), 'LineWidth', 1.6);
+%% Simulation
+rng(11);
+cfg.Tx_symbols = eepn.sim.shaped_qam_symbols(cfg.mod_order, entropy_bits, cfg.num_transmission_symbols);
+error_power_shaped = eepn.sim.instantaneous_error_power(cfg, schemes, 'genie');
+cfg.Tx_symbols = [];                        % uniform 64QAM, new realization
+error_power_uniform = eepn.sim.instantaneous_error_power(cfg, schemes, 'genie');
+ccdf_shaped = zeros(num_schemes, numel(thresholds));
+ccdf_uniform = zeros(num_schemes, numel(thresholds));
+for s = 1:num_schemes
+    ccdf_shaped(s, :) = eepn.stats.count_exceedances(error_power_shaped{s}, thresholds)/numel(error_power_shaped{s});
+    ccdf_uniform(s, :) = eepn.stats.count_exceedances(error_power_uniform{s}, thresholds)/numel(error_power_uniform{s});
 end
-hc = gobjects(1, 4);
-for c = 1:4
-    hc(c) = plot(nan, nan, '-', 'Color', cols(c, :), 'LineWidth', 2);
+fprintf('Mean instantaneous EEPN error power / mean EEPN distortion power (shaped): %s\n', ...
+    mat2str(cellfun(@mean, error_power_shaped)./mean_theory, 3));
+
+%% Quick look (this figure is the exported PNG)
+colors = lines(num_schemes);
+figure_handle = figure; hold on;
+scheme_lines = gobjects(1, num_schemes);
+for s = 1:num_schemes
+    scheme_lines(s) = plot(thresholds, ccdf_shaped(s, :), '-', 'Color', colors(s, :), 'LineWidth', 2);
+    plot(thresholds, ccdf_uniform(s, :), '--', 'Color', colors(s, :));
+    plot(thresholds, ccdf_compound(s, :), '-', 'Color', colors(s, :));
+    plot(thresholds, ccdf_awgn(s, :), ':', 'Color', colors(s, :));
 end
-gray = [0.3 0.3 0.3];
-hs = [plot(nan, nan, '-', 'Color', [gray 0.35], 'LineWidth', 5), ...
-      plot(nan, nan, '--', 'Color', gray, 'LineWidth', 1.3), ...
-      plot(nan, nan, '-', 'Color', gray, 'LineWidth', 1.1), ...
-      plot(nan, nan, ':', 'Color', gray, 'LineWidth', 1.6)];
-set(gca, 'XScale', 'log', 'YScale', 'log'); ylim([1e-5 1]); xlim([1e-4 3]); grid on; box on;
-xlabel('Error power $|e_\ell|^2$', 'Interpreter', 'latex');
-ylabel('CCDF', 'Interpreter', 'latex');
-legend([hc, hs], [names, {'Simulation, MB-64QAM', 'Simulation, uniform 64QAM', ...
-    'Compound theory', 'AWGN, same power'}], 'Interpreter', 'latex', ...
-    'Location', 'southwest', 'NumColumns', 2);
-title(sprintf('Terrestrial, $N_{\\mathrm{CD}}=%d$, %g symbols', cfg.CD_memory+1, ...
-    cfg.num_transmission_symbols), 'Interpreter', 'latex');
+set(gca, 'XScale', 'log', 'YScale', 'log'); ylim([1e-5 1]); xlim([1e-4 3]); grid on;
+xlabel('Instantaneous EEPN error power |e_l|^2'); ylabel('CCDF');
+title('thick: shaped 64QAM, dashed: uniform 64QAM, thin: compound theory, dotted: AWGN');
+legend(scheme_lines, schemes, 'Location', 'southwest');
+
+%% Export
 if save_results
-    exportgraphics(fig, png_path, 'Resolution', 150);
+    exportgraphics(figure_handle, fullfile(out_dir, png_name), 'Resolution', 150);
+    parameters = struct('schemes', {schemes}, 'mode', 'genie', 'entropy_bits', entropy_bits, ...
+        'seed', 'rng(11) before the shaped symbols', 'thresholds', 'logspace(-5, 1, 400)');
+    eepn.io.write_run_info(out_dir, mfilename('fullpath'), parameters, cfg, {png_name});
 end

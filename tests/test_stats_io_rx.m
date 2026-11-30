@@ -1,12 +1,50 @@
 function tests = test_stats_io_rx
-%TEST_STATS_IO_RX Tests of eepn.stats, eepn.io and eepn.rx.hard_decision.
-%   The receiver chains (eepn.rx.blind_*) and eepn.sim run inside the smoke runs of the paper
-%   scripts that call them.
+%TEST_STATS_IO_RX Tests of eepn.stats, eepn.io, eepn.rx.hard_decision and eepn.sim.run_replications.
+%   The receiver chains (eepn.rx.blind_*) and the replication bodies in eepn.sim run inside the
+%   smoke runs of the paper scripts that call them.
     tests = functiontests(localfunctions);
 end
 
 function setupOnce(testCase)
     testCase.applyFixture(matlab.unittest.fixtures.PathFixture(fileparts(fileparts(mfilename('fullpath')))));
+end
+
+function test_pooled_moments(testCase)
+    rng(6);
+    samples = randn(1000, 5) + 3;               % 5 runs of 1000 samples, one case
+    n = 1000*ones(5, 2); s1 = [sum(samples, 1).', 2*sum(samples, 1).']; s2 = [sum(samples.^2, 1).', 4*sum(samples.^2, 1).'];
+    moments = eepn.stats.pooled_moments(n, s1, s2, 200);
+    verifyEqual(testCase, moments.mean(1, 1), mean(samples(:)), 'RelTol', 1e-12);
+    verifyEqual(testCase, moments.variance(1, 1), var(samples(:)), 'RelTol', 1e-12);
+    verifyEqual(testCase, moments.variance_ratio(:, 1), [1; 4], 'RelTol', 1e-12);   % case 2 = 2 x samples
+    verifyTrue(testCase, all(moments.mean(:, 2) <= moments.mean(:, 1) & moments.mean(:, 1) <= moments.mean(:, 3)));
+end
+
+function test_bootstrap_resample_weights(testCase)
+    weights = eepn.stats.bootstrap_resample_weights(7, 50);
+    verifySize(testCase, weights, [50 7]);
+    verifyEqual(testCase, sum(weights, 2), 7*ones(50, 1));     % every resample draws 7 runs
+    verifyEqual(testCase, eepn.stats.bootstrap_resample_weights(7, 50), weights);   % fixed seed
+end
+
+function test_block_average_and_log_bin_average(testCase)
+    verifyEqual(testCase, eepn.stats.block_average((1:7).', 3), [2; 5]);
+    x = (1:10).';
+    [centers, averages] = eepn.stats.log_bin_average(x, [x, 2*x], [1 3 30 100]);
+    verifyEqual(testCase, centers, sqrt([3; 90]));             % the empty bin [30, 100) is dropped
+    verifyEqual(testCase, averages, [1.5 3; 6.5 13]);
+end
+
+function test_histogram_pdf(testCase)
+    [centers, pdf] = eepn.stats.histogram_pdf(randn(RandStream('mt19937ar', 'Seed', 7), 1e4, 1), 0.25);
+    verifyEqual(testCase, sum(pdf)*0.25, 1, 'RelTol', 1e-12);
+    verifyEqual(testCase, mod(centers(1) - 0.125, 0.25), 0, 'AbsTol', 1e-12);   % bins on multiples of the width
+end
+
+function test_receiver_code_mode(testCase)
+    verifyEqual(testCase, eepn.rx.receiver_code_mode('genie'), 'phase_based');
+    verifyEqual(testCase, eepn.rx.receiver_code_mode('blind'), 'blind');
+    verifyError(testCase, @() eepn.rx.receiver_code_mode('ideal'), 'eepn:rx:unknownMode');
 end
 
 function test_count_exceedances(testCase)
@@ -60,6 +98,62 @@ function test_write_csv_roundtrip(testCase)
     lines = readlines(file_path);
     verifyEqual(testCase, lines(1), "First,Second");
     verifyEqual(testCase, readmatrix(file_path, 'NumHeaderLines', 1), values, 'RelTol', 1e-9);
+end
+
+function test_pooled_ccdf(testCase)
+    counts_per_run = [10 4 1 0; 12 5 0 0; 9 3 2 1];
+    samples_per_run = [100; 120; 90];
+    curve = eepn.stats.pooled_ccdf(counts_per_run, samples_per_run, 500, 2);
+    verifyEqual(testCase, curve.ccdf, sum(counts_per_run, 1).'/310, 'AbsTol', 1e-15);
+    verifyEqual(testCase, curve.reliable, [true; true; true; false]);
+    verifyTrue(testCase, all(curve.ccdf_lo <= curve.ccdf + 1e-15 & curve.ccdf <= curve.ccdf_hi + 1e-15));
+    % Fixed resampling seed: repeated calls give the same band.
+    again = eepn.stats.pooled_ccdf(counts_per_run, samples_per_run, 500, 2);
+    verifyEqual(testCase, again.ccdf_hi, curve.ccdf_hi);
+end
+
+function test_run_replications_stacks_results(testCase)
+    replicate = @(seed) struct('counts', seed*[1; 2; 3], 'table', seed*ones(2, 3));
+    stacked = eepn.sim.run_replications(replicate, 4, 0);
+    verifySize(testCase, stacked.counts, [4 3]);
+    verifyEqual(testCase, stacked.counts(3, :), [3 6 9]);
+    verifySize(testCase, stacked.table, [4 2 3]);
+    verifyEqual(testCase, squeeze(stacked.table(2, :, :)), 2*ones(2, 3));
+end
+
+function test_write_run_info(testCase)
+    out_dir = tempname;
+    mkdir(out_dir);
+    cleanup = onCleanup(@() rmdir(out_dir, 's'));
+    code_dir = fileparts(fileparts(mfilename('fullpath')));
+    cfg = struct('mod_order', 16, 'CPR_mode', 'phase_based', 't', 1:1000);
+    file_path = eepn.io.write_run_info(out_dir, fullfile(code_dir, 'Paper_Figures', 'some_script'), ...
+        struct('M', 4), cfg, {'a.csv'}, struct('mean', 1.5));
+    verifyEqual(testCase, file_path, fullfile(out_dir, 'run_info_some_script.json'));
+    info = jsondecode(fileread(file_path));
+    verifyEqual(testCase, info.script, 'Paper_Figures/some_script.m');
+    verifyMatches(testCase, info.git_commit, '^[0-9a-f]{40}$');
+    verifyEqual(testCase, info.parameters.M, 4);
+    verifyEqual(testCase, info.cfg.CPR_mode, 'phase_based');
+    verifyFalse(testCase, isfield(info.cfg, 't'));      % large arrays are left out
+    verifyEqual(testCase, info.written_files, {'a.csv'});
+    verifyEqual(testCase, info.summary.mean, 1.5);
+end
+
+function test_export_folder(testCase)
+    project_dir = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+    paper_folder = fullfile(project_dir, 'Tex_Code', 'data', 'blocklength');
+    verifyEqual(testCase, eepn.io.export_folder('blocklength'), paper_folder);
+    verifyEqual(testCase, eepn.io.export_folder('blocklength', 'production'), paper_folder);
+    verifyEqual(testCase, eepn.io.export_folder('blocklength', 'smoke'), fullfile(tempdir, 'blocklength_smoke'));
+end
+
+function test_compensate_rejects_unrealizable_cases(testCase)
+    chain = struct('Rx', ones(10, 1), 'Tx', ones(10, 1), 'Rx_phi', zeros(20, 1), 'Rx_up', ones(20, 1));
+    cfg = struct('oversampling_factor', 2);
+    verifyError(testCase, @() eepn.rx.compensate(chain, cfg, 'LOPC', 'blind'), 'eepn:rx:loPhaseCancellationGenieOnly');
+    verifyError(testCase, @() eepn.rx.compensate(chain, cfg, 'CPR', 'ideal'), 'eepn:rx:unknownMode');
+    verifyEqual(testCase, eepn.rx.compensate(chain, cfg, 'LOPC', 'genie'), chain.Rx);   % zero phase: unchanged
 end
 
 function test_hard_decision(testCase)

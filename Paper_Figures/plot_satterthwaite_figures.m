@@ -1,97 +1,92 @@
-%PLOT_SATTERTHWAITE_FIGURES Paper figures of Sec. sec:statistics:satterthwaite (eepn_jlt_shared):
-%   fig:block:satt       figures/CCDF_Satterthwaite.png       EEPN only: generalized chi-square vs.
-%                                                             scaled chi-square (Satterthwaite),
-%                                                             LO-PC, CPR, TR, B = 0.25, 1, 4, 16 N_CD,
-%                                                             with B_eff(B) of each curve (lower left)
-%   fig:block:satt_awgn  figures/CCDF_Satterthwaite_AWGN.png  CPR with AWGN power 10 x mean EEPN
-%                                                             distortion power, B = 1, 8, 64 N_CD:
-%                                                             exact, Satterthwaite of the sum,
-%                                                             Satterthwaite of EEPN convolved with AWGN
+%PLOT_SATTERTHWAITE_FIGURES Paper figures fig:block:satt and fig:block:satt_awgn as PNG, from the CSVs of
+%export_satterthwaite_awgn_for_paper.m (CCDFs) and experiments/export_satterthwaite_for_paper.m (B_eff).
 %
-%   Reads the CSVs written by export_satterthwaite_awgn_for_paper.m (Tex_Code/data/blocklength/).
-%   Writes the PNGs only if save_figures (default false; or set EEPN_SATT_FIG_SAVE=1),
-%   to out_dir (default: eepn_jlt_shared/figures/). Without saving, the figures are shown.
+%   CCDF_Satterthwaite.png       EEPN only: generalized chi-square vs. Satterthwaite (scaled
+%                                chi-square) of the block-averaged EEPN distortion power for LO-PC,
+%                                CPR and TR, with B_eff(B) of each block length
+%   CCDF_Satterthwaite_AWGN.png  CPR with AWGN of s times the mean EEPN distortion power: exact,
+%                                Satterthwaite of the sum, Satterthwaite of EEPN convolved with AWGN
+%
+%   Export: both PNGs and run_info_<script>.json.
 
 clear; close all;
+addpath('..');
 
-save_figures = false;
-if strcmp(getenv('EEPN_SATT_FIG_SAVE'), '1')
-    save_figures = true;
-end
-root = fullfile(fileparts(mfilename('fullpath')), '..', '..');
-data_dir = fullfile(root, 'Tex_Code', 'data', 'blocklength');
-out_dir = fullfile(root, 'eepn_jlt_shared', 'figures');
-if ~isempty(getenv('EEPN_SATT_FIG_DIR'))
-    out_dir = getenv('EEPN_SATT_FIG_DIR');
-end
-vis = 'on'; if save_figures, vis = 'off'; end
+save_results = false;   % set to true only to overwrite the exported data, then back to false
+
+%% Parameters
+data_dir = eepn.io.export_folder('blocklength');
+out_dir = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), 'eepn_jlt_shared', 'figures');
+
+schemes = {'LOPC', 'CPR', 'TR'};
+scheme_titles = {'LO-PC', 'CPR ($P=0$)', 'TR ($P=1$)'};
+multipliers_eepn_only = [0.25 1 4 16];      % B/N_CD of the first figure
+multipliers_awgn = [1 8 64];                % B/N_CD of the second figure
+awgn_ratio = 10;                            % s of the second figure
+
 % Columns: PowerNorm,PDF_exact,CCDF_exact,PDF_satt_sum,CCDF_satt_sum,PDF_satt_conv,CCDF_satt_conv,PDF_awgn,CCDF_awgn
-read_case = @(name, mult, s) readmatrix(fullfile(data_dir, sprintf('satt_awgn_%s_B%g_s%g.csv', name, mult, s)), 'NumHeaderLines', 1);
+read_curves = @(scheme, multiplier, s) readmatrix(fullfile(data_dir, ...
+    sprintf('satt_awgn_%s_B%g_s%g.csv', scheme, multiplier, s)), 'NumHeaderLines', 1);
 
 %% Figure 1: EEPN only, generalized chi-square vs. Satterthwaite
-cs = {'LO', 'CPR', 'TR'};
-tt = {'LO-PC', 'CPR ($P=0$)', 'TR ($P=1$)'};
-mults = [0.25 1 4 16];
-cols = [0.49 0.18 0.56; 0 0.45 0.74; 0.47 0.67 0.19; 0.85 0.33 0.1];
-f1 = figure('Visible', vis, 'Units', 'inches', 'Position', [1 1 3.5 2.6], 'Color', 'w');
-tl = tiledlayout(f1, 1, 3, 'TileSpacing', 'tight', 'Padding', 'compact');
-h = gobjects(1, numel(mults) + 2);
-cs_beff = {'LOPC', 'CPR', 'TR'};
-ytxt = 10.^(-3.1 - 0.55*(0:numel(mults)));
-for c = 1:numel(cs)
-    ax = nexttile(tl); hold(ax, 'on'); set(ax, 'FontSize', 7, 'YScale', 'log');
-    for j = 1:numel(mults)
-        T = read_case(cs{c}, mults(j), 0);
-        h(j) = plot(ax, T(:, 1), T(:, 3), '-', 'Color', cols(j, :), 'LineWidth', 1.2);   % CCDF_exact
-        plot(ax, T(:, 1), T(:, 5), '--', 'Color', cols(j, :), 'LineWidth', 1.0);          % CCDF_satt_sum
+colors = [0.49 0.18 0.56; 0 0.45 0.74; 0.47 0.67 0.19; 0.85 0.33 0.1];
+figure_eepn = figure('Units', 'inches', 'Position', [1 1 3.5 2.6], 'Color', 'w');
+layout = tiledlayout(figure_eepn, 1, numel(schemes), 'TileSpacing', 'tight', 'Padding', 'compact');
+legend_lines = gobjects(1, numel(multipliers_eepn_only) + 2);
+label_heights = 10.^(-3.1 - 0.55*(0:numel(multipliers_eepn_only)));
+for c = 1:numel(schemes)
+    ax = nexttile(layout); hold(ax, 'on'); set(ax, 'FontSize', 7, 'YScale', 'log');
+    for j = 1:numel(multipliers_eepn_only)
+        curves = read_curves(schemes{c}, multipliers_eepn_only(j), 0);
+        legend_lines(j) = plot(ax, curves(:, 1), curves(:, 3), '-', 'Color', colors(j, :), 'LineWidth', 1.2);
+        plot(ax, curves(:, 1), curves(:, 5), '--', 'Color', colors(j, :), 'LineWidth', 1.0);
     end
     ylim(ax, [1e-6 1]); xlim(ax, [0 4.6]); set(ax, 'XTick', [0 2 4]); grid(ax, 'on');
-    % B_eff(B) of each Satterthwaite curve (exact, from <case>_effective_blocklength.csv), lower left
-    E = readtable(fullfile(data_dir, [cs_beff{c} '_effective_blocklength.csv']));
-    beff = interp1(E.L_over_NCD, E.Beff, mults);
-    text(ax, 0.15, ytxt(1), '$B_{\mathrm{eff}}(B)$', 'Interpreter', 'latex', 'FontSize', 6.5, ...
+    % B_eff(B) of each block length (exact theory), lower left
+    effective = readtable(fullfile(data_dir, [schemes{c} '_effective_blocklength.csv']));
+    beff = interp1(effective.L_over_NCD, effective.Beff, multipliers_eepn_only);
+    text(ax, 0.15, label_heights(1), '$B_{\mathrm{eff}}(B)$', 'Interpreter', 'latex', 'FontSize', 6.5, ...
         'HorizontalAlignment', 'left', 'BackgroundColor', 'w', 'Margin', 0.5);
-    for j = 1:numel(mults)
-        text(ax, 0.15, ytxt(j + 1), sprintf('%.1f', beff(j)), 'Color', cols(j, :), 'FontSize', 6.5, ...
+    for j = 1:numel(multipliers_eepn_only)
+        text(ax, 0.15, label_heights(j + 1), sprintf('%.1f', beff(j)), 'Color', colors(j, :), 'FontSize', 6.5, ...
             'FontWeight', 'bold', 'HorizontalAlignment', 'left', 'BackgroundColor', 'w', 'Margin', 0.5);
     end
-    title(ax, tt{c}, 'Interpreter', 'latex', 'FontSize', 8);
+    title(ax, scheme_titles{c}, 'Interpreter', 'latex', 'FontSize', 8);
     if c > 1, set(ax, 'YTickLabel', []); else, ylabel(ax, 'CCDF'); end
 end
-h(end-1) = plot(ax, nan, nan, 'k-', 'LineWidth', 1.2);
-h(end) = plot(ax, nan, nan, 'k--');
-xlabel(tl, 'Block-averaged EEPN distortion power / mean', 'FontSize', 8);
-lg = legend(h, [arrayfun(@(m) sprintf('$B=%g\\,N_{\\mathrm{CD}}$', m), mults, 'UniformOutput', false), ...
+legend_lines(end-1) = plot(ax, nan, nan, 'k-', 'LineWidth', 1.2);
+legend_lines(end) = plot(ax, nan, nan, 'k--');
+xlabel(layout, 'Block-averaged EEPN distortion power / mean', 'FontSize', 8);
+lg = legend(legend_lines, [arrayfun(@(m) sprintf('$B=%g\\,N_{\\mathrm{CD}}$', m), multipliers_eepn_only, 'UniformOutput', false), ...
     {'Gen. chi-square', 'Satterthwaite'}], 'Interpreter', 'latex', 'FontSize', 6.5, 'NumColumns', 3);
 lg.Layout.Tile = 'north';
 
-%% Figure 2: CPR with AWGN (s = 10)
-mults2 = [1 8 64];
-s = 10;
-f2 = figure('Visible', vis, 'Units', 'inches', 'Position', [1 1 3.5 2.6], 'Color', 'w');
-tl = tiledlayout(f2, 1, 3, 'TileSpacing', 'tight', 'Padding', 'compact');
-for j = 1:numel(mults2)
-    T = read_case('CPR', mults2(j), s);
-    ax = nexttile(tl); hold(ax, 'on'); set(ax, 'FontSize', 7, 'YScale', 'log');
-    h1 = plot(ax, T(:, 1), T(:, 3), 'k-', 'LineWidth', 1.3);                             % exact
-    h2 = plot(ax, T(:, 1), T(:, 5), '--', 'Color', [0.85 0.33 0.1], 'LineWidth', 1.2);  % Satterthwaite of the sum
-    h3 = plot(ax, T(:, 1), T(:, 7), ':', 'Color', [0 0.45 0.74], 'LineWidth', 1.6);     % Satterthwaite of EEPN * AWGN
+%% Figure 2: CPR with AWGN
+figure_awgn = figure('Units', 'inches', 'Position', [1 1 3.5 2.6], 'Color', 'w');
+layout = tiledlayout(figure_awgn, 1, numel(multipliers_awgn), 'TileSpacing', 'tight', 'Padding', 'compact');
+for j = 1:numel(multipliers_awgn)
+    curves = read_curves('CPR', multipliers_awgn(j), awgn_ratio);
+    ax = nexttile(layout); hold(ax, 'on'); set(ax, 'FontSize', 7, 'YScale', 'log');
+    exact_line = plot(ax, curves(:, 1), curves(:, 3), 'k-', 'LineWidth', 1.3);
+    sum_line = plot(ax, curves(:, 1), curves(:, 5), '--', 'Color', [0.85 0.33 0.1], 'LineWidth', 1.2);
+    convolution_line = plot(ax, curves(:, 1), curves(:, 7), ':', 'Color', [0 0.45 0.74], 'LineWidth', 1.6);
     ylim(ax, [1e-6 1]); grid(ax, 'on');
-    xl = T(find(T(:, 3) < 1e-6, 1), 1);
-    xlim(ax, [1 xl]);
-    title(ax, sprintf('$B=%d\\,N_{\\mathrm{CD}}$', mults2(j)), 'Interpreter', 'latex', 'FontSize', 8);
+    xlim(ax, [1 curves(find(curves(:, 3) < 1e-6, 1), 1)]);
+    title(ax, sprintf('$B=%d\\,N_{\\mathrm{CD}}$', multipliers_awgn(j)), 'Interpreter', 'latex', 'FontSize', 8);
     if j > 1, set(ax, 'YTickLabel', []); else, ylabel(ax, 'CCDF'); end
 end
-xlabel(tl, 'Block-averaged power / mean', 'FontSize', 8);
-lg = legend([h1 h2 h3], {'Exact', 'Satterthwaite of the sum', 'Satterthwaite of EEPN $\ast$ AWGN'}, ...
+xlabel(layout, 'Block-averaged power / mean', 'FontSize', 8);
+lg = legend([exact_line sum_line convolution_line], {'Exact', 'Satterthwaite of the sum', 'Satterthwaite of EEPN $\ast$ AWGN'}, ...
     'Interpreter', 'latex', 'Orientation', 'horizontal', 'FontSize', 6.5, 'NumColumns', 2);
 lg.Layout.Tile = 'north';
 
 %% Export
-if save_figures
-    exportgraphics(f1, fullfile(out_dir, 'CCDF_Satterthwaite.png'), 'Resolution', 300);
-    exportgraphics(f2, fullfile(out_dir, 'CCDF_Satterthwaite_AWGN.png'), 'Resolution', 300);
-    fprintf('Figures written to %s\n', out_dir);
-else
-    fprintf('save_figures = false: nothing written (set EEPN_SATT_FIG_SAVE=1 to export).\n');
+if save_results
+    if ~isfolder(out_dir), mkdir(out_dir); end
+    exportgraphics(figure_eepn, fullfile(out_dir, 'CCDF_Satterthwaite.png'), 'Resolution', 300);
+    exportgraphics(figure_awgn, fullfile(out_dir, 'CCDF_Satterthwaite_AWGN.png'), 'Resolution', 300);
+    parameters = struct('data_dir', data_dir, 'schemes', {schemes}, 'multipliers_eepn_only', multipliers_eepn_only, ...
+        'multipliers_awgn', multipliers_awgn, 'awgn_ratio', awgn_ratio);
+    eepn.io.write_run_info(out_dir, mfilename('fullpath'), parameters, struct(), ...
+        {'CCDF_Satterthwaite.png', 'CCDF_Satterthwaite_AWGN.png'});
 end
