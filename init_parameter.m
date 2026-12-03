@@ -18,6 +18,12 @@ function cfg = init_parameter(cfg)
 
     % Variance of the Wiener process
     cfg.sigma2_LO = 2*pi*cfg.linewidth*1/(cfg.oversampling_factor*cfg.symbol_rate);
+    % Transmitter laser phase noise (paper Sec. II: linewidth Delta nu_Tx, phase varphi_Tx,t);
+    % off (0 Hz) unless cfg.linewidth_Tx is set.
+    if ~isfield(cfg, 'linewidth_Tx') || isempty(cfg.linewidth_Tx)
+        cfg.linewidth_Tx = 0;
+    end
+    cfg.sigma2_Tx = 2*pi*cfg.linewidth_Tx*1/(cfg.oversampling_factor*cfg.symbol_rate);
 
     cfg.system_noise_power = 10^(-cfg.snr/10);
 end

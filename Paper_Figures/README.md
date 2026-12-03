@@ -24,6 +24,13 @@ mean EEPN distortion power of LO-PC. Fast builds include pre-built PDFs (`\tikzp
 | 7 | `fig:instantaneous:eigenvalues` | `tikz/eigenvalues.tex` | `data/eigenvalues/` | `export_eigenvalues_for_paper.m` (LOPC, CPR, TR, AF8; files `AF8_*` after re-export) | final data |
 | 8 | `fig:instantaneous:ccdf` | `tikz/ccdf_distortion_power.tex` | `data/ccdf_instantaneous_power/` | `compare_compensation_schemes_deep_tail.m` | placeholder: data of 2026-10-01 with an older Terrestrial preset (N_CD = 8873) and P = 10. The script is set to P = 8 (scheme `AF8`, files `AF8_*.csv`); production run open, then switch the tikz case `AF` to `AF8` |
 | 9 | `fig:instantaneous:error_power` | `tikz/ccdf_error_power.tex` | `data/ccdf_error_power/` | `export_error_power_ccdf_for_paper.m` (theory always, simulation with `run_simulation = true`) | theory final (P = 8); simulation placeholder from `Tex_Code/data/blocklength/` (shaped only, no P = 8) |
+| 16 | `fig:mitigation:window` | `tikz/realization_window.tex` (scratch `eepn_jlt_scratch_figures_realization`) | `data/realization_estimation_window/` | `export_estimation_window_for_paper.m` (AF1, AF2, AF4, AF8 data-aided, no AWGN, N_est = 128..8192) | production 2026-12-01 (6 x 2^18 symbols); replaces the Codex PNG |
+| 17 | `fig:mitigation:order` | `tikz/realization_order.tex` (same scratch) | `data/realization_order_limit/` | `export_order_limit_for_paper.m` (AF1..AF30, genie, data-aided, blind 1 and 2 feedback rounds, AWGN 13.3 dB, N_est = 512) | production 2026-12-01 (6 x 2^18 symbols); replaces the Codex PNG |
+
+Fig. 16/17 use the 'components' realization of `full_compensation.m` (`cfg.full_compensation_realization`, set in
+`configs/realization_receiver_config.m`), which is the Codex higher-order study (`ho_engine.m`) moved into `Code/`
+(bit-exact against its cached results). Fig. 18 (`smoke_realization_block_snr.m`, `long_realization_block_snr.m`) uses the
+same realization from now on; its exported data are still from the former one and need a re-run.
 
 ## Main text
 
@@ -45,8 +52,8 @@ mean EEPN distortion power of LO-PC. Fast builds include pre-built PDFs (`\tikzp
 | 14 | `fig:block:satt_awgn` | `figures/CCDF_Satterthwaite_AWGN.png` | `Tex_Code/data/blocklength/` | as #13 |
 | 15 | `fig:realization:jitter_psd` | `tikz/realization_jitter_psd.tex` | `data/realization/tr_ff_smoke/` | `smoke_tr_feedforward_tracking.m` (export to `Tex_Code/data/realization/tr_ff/`) |
 | 16 | `fig:realization:tracking` | `tikz/realization_tracking.tex` | `data/realization/tracking_theory.csv`, `tr_ff_smoke/`, `tr_ff_smoke_awgn/` | theory: `export_realization_theory_for_paper.m`; markers: `smoke_tr_feedforward_tracking.m` (`snr_dB = NaN` and `13.3`; folders `tr_ff/`, `tr_ff_awgn/`) |
-| 17 | `fig:mitigation:window` | `figures/compensation/Compensation_window_size.png` | -- | **unknown** (no generating script found in `Code/`) |
-| 18 | `fig:mitigation:order` | `figures/compensation/SNR_vs_Order.png` | -- | **unknown** (no generating script found in `Code/`) |
+| 17 | `fig:mitigation:window` | `figures/compensation/Compensation_window_size.png` | -- | Codex higher-order study (`plot_higher_order_study.m`); now `export_estimation_window_for_paper.m` (see above) |
+| 18 | `fig:mitigation:order` | `figures/compensation/SNR_vs_Order.png` | -- | Codex higher-order study (`plot_order_limit.m`); now `export_order_limit_for_paper.m` (see above) |
 | 19 | `fig:realization:block_snr` | `tikz/realization_block_snr.tex` | `data/realization/block_snr_*.csv`, `sim_smoke_v3/` | theory: `export_realization_theory_for_paper.m`; markers: `smoke_realization_block_snr.m` (export to `Tex_Code/data/realization/block_snr_simulation/`) |
 | 20 | `fig:realization:fred_sf` | `figures/fred/TE_SF_LF_fraction.png`, `TE_SF_SNR.png` | -- | external (co-author Fred), not in `Code/` |
 

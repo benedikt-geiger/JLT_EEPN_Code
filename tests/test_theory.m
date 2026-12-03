@@ -73,6 +73,11 @@ function test_orthonormal_polynomial_basis(testCase)
     t = (-M:M).'/M;
     verifyGreaterThan(testCase, sum(basis.*(t.^(0:P)), 1), 0);
     verifyError(testCase, @() eepn.theory.orthonormal_polynomial_basis(40, 2), 'eepn:theory:evenWindow');
+    % Evaluation at arbitrary points: on the grid it reproduces the sampled basis; psi_0 is constant.
+    verifyEqual(testCase, eepn.theory.orthonormal_polynomial_basis(N_CD, P, t), basis, 'AbsTol', 1e-12);
+    at_center = eepn.theory.orthonormal_polynomial_basis(N_CD, P, [0; 0.37]);
+    verifyEqual(testCase, at_center(:, 1), basis(1, 1)*[1; 1], 'AbsTol', 1e-14);
+    verifyEqual(testCase, at_center(1, 2:2:end), zeros(1, numel(2:2:P)), 'AbsTol', 1e-14);   % odd psi_p vanish at 0
 end
 
 function test_operator_matches_matrix(testCase)

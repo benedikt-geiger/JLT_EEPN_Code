@@ -20,6 +20,18 @@ function test_pooled_moments(testCase)
     verifyTrue(testCase, all(moments.mean(:, 2) <= moments.mean(:, 1) & moments.mean(:, 1) <= moments.mean(:, 3)));
 end
 
+function test_snr_confidence_interval(testCase)
+    power = [1 2 3; 2 2 2].*[1e-3; 1e-2];         % two cases, three runs along dimension 2
+    [snr, low, high] = eepn.stats.snr_confidence_interval(power, 2);
+    verifyEqual(testCase, snr, -10*log10([2e-3; 2e-2]), 'AbsTol', 1e-12);
+    half = tinv(0.975, 2)*1e-3/sqrt(3);             % std of [1 2 3]*1e-3 is 1e-3
+    verifyEqual(testCase, low(1), -10*log10(2e-3 + half), 'AbsTol', 1e-12);
+    verifyEqual(testCase, high(1), Inf);            % interval reaches below zero power
+    verifyEqual(testCase, [low(2), high(2)], snr(2)*[1 1], 'AbsTol', 1e-12);   % no spread
+    [snr_one, low_one] = eepn.stats.snr_confidence_interval(power(:, 1), 2);
+    verifyEqual(testCase, low_one, snr_one);
+end
+
 function test_bootstrap_resample_weights(testCase)
     weights = eepn.stats.bootstrap_resample_weights(7, 50);
     verifySize(testCase, weights, [50 7]);
@@ -161,4 +173,16 @@ function test_hard_decision(testCase)
     symbols = qammod((0:mod_order-1).', mod_order, 'UnitAveragePower', true);
     noisy = symbols + 0.05*(1 + 1j);
     verifyEqual(testCase, eepn.rx.hard_decision(noisy, mod_order), symbols, 'AbsTol', 1e-12);
+end
+
+function test_shortening_factors(testCase)
+    % Slow part: moving average of white noise over W samples (triangular ACF, SF = W);
+    % narrow peak: independent white noise of the same power (fraction 1/2, SF_total = (W+1)/2).
+    stream = RandStream('mt19937ar', 'Seed', 8);
+    W = 200; n = 2e6;
+    slow = filter(ones(W, 1)/sqrt(W), 1, randn(stream, n + W, 1));
+    x = slow(W+1:end) + randn(stream, n, 1);
+    factors = eepn.stats.shortening_factors(x, 2*W, W, 20:100);
+    verifyEqual(testCase, factors, [W, 1/2, (W + 1)/2], 'RelTol', 0.05);
+    verifyError(testCase, @() eepn.stats.shortening_factors(x, W, 2*W, 20:100), 'eepn:stats:lagRange');
 end

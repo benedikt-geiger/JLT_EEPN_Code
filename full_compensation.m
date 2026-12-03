@@ -101,6 +101,24 @@ function [Rx_symbols_full, EEPN_power, phase_fit] = full_compensation(Rx_symbols
 %                     asymmetry is a target for future refinement, not a
 %                     blocker.
 %
+%   cfg.full_compensation_realization = 'components' (paper Sec. IX; set by
+%   configs/realization_receiver_config.m) replaces all of the above by one
+%   realization: the FDPE components b_{l,p}, p = 1..P, in the orthonormal
+%   basis psi_p (eepn.theory.orthonormal_polynomial_basis) and one common
+%   compensator (private/apply_fdpe_component_filter.m: derotation by the
+%   compensated phase at the band center, FIR all-pass with
+%   2*cfg.compensation_filter_taps+1 taps, block-wise update). The modes differ
+%   only in the components: 'phase_based' projects the LO phase
+%   (private/fdpe_components_genie.m); 'data_aided' estimates them from the
+%   cross-correlation with the transmitted symbols over an estimation window
+%   of cfg.full_compensation_estimation_window symbols, every
+%   cfg.full_compensation_estimation_hop symbols, with
+%   cfg.full_compensation_akf_length lags (private/estimate_fdpe_components_
+%   xcorr.m); 'blind' does the same with decisions after the blind CPR chain
+%   and repeats decision, phase refinement and estimation
+%   cfg.full_compensation_blind_feedback_rounds times. Without the field, the
+%   algorithms above are used unchanged.
+%
 %   Pass [] for Tx_symbols or Rx_phi when the selected mode does not use
 %   them.
 %
@@ -119,6 +137,12 @@ function [Rx_symbols_full, EEPN_power, phase_fit] = full_compensation(Rx_symbols
 %   array; phase_fit is returned empty there).
 
     order = cfg.compensation_order;
+
+    if isfield(cfg, 'full_compensation_realization') && strcmp(cfg.full_compensation_realization, 'components')
+        [Rx_symbols_full, phase_fit] = local_components_realization(Rx_symbols, Tx_symbols, Rx_phi, cfg, order);
+        EEPN_power = [];
+        return
+    end
 
     switch cfg.full_compensation_mode
         case 'phase_based'
@@ -172,6 +196,47 @@ function [Rx_symbols_full, EEPN_power, phase_fit] = full_compensation(Rx_symbols
                 phase_fit.coefficients = [a0(:).'; coefficients];
                 phase_fit.order = order;
                 phase_fit.half_window = half;
+            end
+
+        otherwise
+            error('full_compensation:UnknownMode', ...
+                'Unknown cfg.full_compensation_mode "%s".', cfg.full_compensation_mode);
+    end
+end
+
+function [Rx_symbols_full, components] = local_components_realization(Rx_symbols, Tx_symbols, Rx_phi, cfg, order)
+%LOCAL_COMPONENTS_REALIZATION Compensation of order P via the FDPE components b_{l,p} (paper Sec. IX).
+%   All modes share one compensator (apply_fdpe_component_filter); they differ only in how the
+%   components are obtained: from the LO phase (genie), from the transmitted symbols (data-aided),
+%   or from decisions (blind). components returns the components used in the last compensation.
+
+    switch cfg.full_compensation_mode
+        case 'phase_based'
+            components = fdpe_components_genie(Rx_phi, cfg, order);
+            Rx_symbols_full = apply_fdpe_component_filter(Rx_symbols, components, cfg);
+
+        case 'data_aided'
+            cfg_CPR = cfg;
+            cfg_CPR.CPR_mode = 'data_aided';
+            [~, order0_phase] = CPR(Rx_symbols, Tx_symbols, [], cfg_CPR);
+            components = estimate_fdpe_components_xcorr(Rx_symbols, Tx_symbols, order0_phase, cfg, order);
+            Rx_symbols_full = apply_fdpe_component_filter(Rx_symbols, components, cfg);
+
+        case 'blind'
+            % Decision-directed: blind CPR gives the first decisions; each feedback round decides on the
+            % compensated symbols, refines the phase with these decisions and estimates the components again.
+            % Tx_symbols only resolve the phase ambiguity of the blind phase search (eepn.rx.blind_cpr_chain).
+            [~, order0_phase] = eepn.rx.blind_cpr_chain(Rx_symbols, Tx_symbols, cfg);
+            decided_symbols = eepn.rx.hard_decision(Rx_symbols(:).*exp(-1j*order0_phase), cfg.mod_order);
+            components = estimate_fdpe_components_xcorr(Rx_symbols, decided_symbols, order0_phase, cfg, order);
+            Rx_symbols_full = apply_fdpe_component_filter(Rx_symbols, components, cfg);
+            cfg_CPR = cfg;
+            cfg_CPR.CPR_mode = 'data_aided';
+            for feedback_round = 1:cfg.full_compensation_blind_feedback_rounds
+                decided_symbols = eepn.rx.hard_decision(Rx_symbols_full, cfg.mod_order);
+                [~, order0_phase] = CPR(Rx_symbols, decided_symbols, [], cfg_CPR);
+                components = estimate_fdpe_components_xcorr(Rx_symbols, decided_symbols, order0_phase, cfg, order);
+                Rx_symbols_full = apply_fdpe_component_filter(Rx_symbols, components, cfg);
             end
 
         otherwise

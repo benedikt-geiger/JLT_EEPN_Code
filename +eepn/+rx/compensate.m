@@ -4,16 +4,26 @@ function compensated_symbols = compensate(chain, cfg, scheme, mode)
 %   chain   struct with the outputs of generate_received_symbols: Rx (symbols after CDC and
 %           matched filter), Tx (transmitted symbols), Rx_phi (oversampled LO phase), Rx_up
 %           (oversampled received signal, needed by blind timing recovery)
-%   scheme  'LOPC', 'CPR', 'TR' or 'AF<P>' (eepn.theory.compensation_order)
+%   scheme  'LOPC', 'CPR', 'TR' or 'AF<P>' (eepn.theory.compensation_order); 'AF1' realizes order 1
+%           with full_compensation.m instead of timing_recovery.m
 %   mode    'genie'       compensation from the known LO phase (code mode 'phase_based')
 %           'data_aided'  estimation with the transmitted symbols
 %           'blind'       estimation without the transmitted symbols; they only resolve the
 %                         phase ambiguity (eepn.rx.blind_cpr_chain, blind_higher_order_chain)
 %   LO phase cancellation exists only genie-aided. The receiver settings of the data-aided and
 %   blind estimators (e.g. cfg.CPR_window_length, the timing recovery algorithm) come from cfg.
+%   Optional field chain.Tx_phi (oversampled transmitter phase varphi_Tx,t, 5th output of
+%   generate_received_symbols): it reaches the symbols as a common phase without EEPN, so the
+%   genie-aided receiver also knows it and removes it; the data-aided and blind estimators track
+%   it like the mean LO phase.
 
     P = eepn.theory.compensation_order(scheme);
     code_mode = eepn.rx.receiver_code_mode(mode);
+
+    if strcmp(mode, 'genie') && isfield(chain, 'Tx_phi') && any(chain.Tx_phi)
+        chain.Rx = chain.Rx(:) .* exp(-1j*chain.Tx_phi(1:cfg.oversampling_factor:end));
+        chain.Rx_up = chain.Rx_up(:) .* exp(-1j*chain.Tx_phi(:));
+    end
 
     if isnan(P)
         if ~strcmp(mode, 'genie')
@@ -34,7 +44,9 @@ function compensated_symbols = compensate(chain, cfg, scheme, mode)
         return
     end
 
-    if P == 1
+    % 'TR' is the timing recovery (timing_recovery.m); 'AF1' is the compensation of order 1 by the
+    % estimator of the higher orders (full_compensation.m), e.g. to compare all orders with one estimator.
+    if strcmp(scheme, 'TR')
         cfg.timing_recovery_mode = code_mode;
         compensated_symbols = timing_recovery(chain.Rx, chain.Rx_up, chain.Tx, chain.Rx_phi, cfg);
         return
