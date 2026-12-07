@@ -31,14 +31,9 @@ function components = estimate_fdpe_components_xcorr(Rx_symbols, reference_symbo
     basis = sqrt(N_CD)*eepn.theory.orthonormal_polynomial_basis(N_CD, P, linspace(-1, 1, 2*Q+1).');
     window_components = zeros(numel(starts), P);
     derotated = Rx_symbols.*exp(-1j*order0_phase);
-    fft_length = 2^nextpow2(2*N_est-1);
     for first = 1:128:numel(starts)
         which = first:min(first+127, numel(starts));
-        indices = (0:N_est-1).' + starts(which).';
-        cross_spectrum = fft(derotated(indices), fft_length, 1).*conj(fft(reference_symbols(indices), fft_length, 1));
-        correlation = ifft(cross_spectrum, [], 1);
-        correlation = correlation([fft_length-Q+1:fft_length, 1:Q+1], :);   % lags -Q..Q
-        phase = fftshift(angle(fft(ifftshift(correlation, 1), [], 1)), 1);
+        phase = eepn.rx.fdpe_phase_estimate(derotated, reference_symbols, starts(which), N_est, Q);
         beta = basis\phase;
         window_components(which, :) = beta(2:end, :).';
     end

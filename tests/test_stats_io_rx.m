@@ -186,3 +186,15 @@ function test_shortening_factors(testCase)
     verifyEqual(testCase, factors, [W, 1/2, (W + 1)/2], 'RelTol', 0.05);
     verifyError(testCase, @() eepn.stats.shortening_factors(x, W, 2*W, 20:100), 'eepn:stats:lagRange');
 end
+
+function test_fdpe_phase_estimate_offset_and_delay(testCase)
+    % A constant phase offset gives a flat phase; a delay of one symbol gives the linear phase -2*pi*f/R_sym.
+    rng(5);
+    Q = 15; N_est = 8192;
+    x = (sign(randn(3*N_est, 1)) + 1j*sign(randn(3*N_est, 1)))/sqrt(2);
+    u = (-Q:Q).'/(2*Q+1);
+    phase_offset = eepn.rx.fdpe_phase_estimate(exp(0.4j)*x, x, [1, N_est+1], N_est, Q);
+    verifyEqual(testCase, phase_offset, 0.4*ones(2*Q+1, 2), 'AbsTol', 0.1);
+    phase_delay = eepn.rx.fdpe_phase_estimate([0; x(1:end-1)], x, 1001, N_est, Q);
+    verifyEqual(testCase, phase_delay, -2*pi*u, 'AbsTol', 0.1);
+end
