@@ -31,6 +31,10 @@ Fig. 16/17 use the 'components' realization of `full_compensation.m` (`cfg.full_
 `configs/realization_receiver_config.m`), which is the Codex higher-order study (`ho_engine.m`) moved into `Code/`
 (bit-exact against its cached results). Fig. 18 (`smoke_realization_block_snr.m`, `long_realization_block_snr.m`) uses the
 same realization from now on; its exported data are still from the former one and need a re-run.
+Since 2026-12-07 this realization also covers the timing recovery (P = 1): `eepn.rx.compensate` routes 'TR' to
+`full_compensation.m` when the 'components' realization is set, and `smoke_tr_feedforward_tracking.m` (Fig. 15/16)
+uses it with the ideal low-pass `cfg.full_compensation_cutoff_hz` (also genie-aided). The exported data of Fig. 15,
+16 and 18 still come from `timing_recovery.m` (N_est = 450, hop 225) and need a re-run.
 
 ## Main text
 

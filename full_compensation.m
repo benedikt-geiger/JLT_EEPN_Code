@@ -116,7 +116,10 @@ function [Rx_symbols_full, EEPN_power, phase_fit] = full_compensation(Rx_symbols
 %   cfg.full_compensation_akf_length lags (private/estimate_fdpe_components_
 %   xcorr.m); 'blind' does the same with decisions after the blind CPR chain
 %   and repeats decision, phase refinement and estimation
-%   cfg.full_compensation_blind_feedback_rounds times. Without the field, the
+%   cfg.full_compensation_blind_feedback_rounds times. In every mode, the optional
+%   cfg.full_compensation_cutoff_hz low-passes the components of order 1..P
+%   (private/lowpass_fdpe_components.m; for P = 1 the bandwidth-limited timing recovery).
+%   This realization also serves the order P = 1: eepn.rx.compensate routes 'TR' here. Without the field, the
 %   algorithms above are used unchanged.
 %
 %   Pass [] for Tx_symbols or Rx_phi when the selected mode does not use
@@ -212,7 +215,7 @@ function [Rx_symbols_full, components] = local_components_realization(Rx_symbols
 
     switch cfg.full_compensation_mode
         case 'phase_based'
-            components = fdpe_components_genie(Rx_phi, cfg, order);
+            components = lowpass_fdpe_components(fdpe_components_genie(Rx_phi, cfg, order), cfg);
             Rx_symbols_full = apply_fdpe_component_filter(Rx_symbols, components, cfg);
 
         case 'data_aided'

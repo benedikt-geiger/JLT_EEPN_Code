@@ -44,9 +44,12 @@ function compensated_symbols = compensate(chain, cfg, scheme, mode)
         return
     end
 
-    % 'TR' is the timing recovery (timing_recovery.m); 'AF1' is the compensation of order 1 by the
-    % estimator of the higher orders (full_compensation.m), e.g. to compare all orders with one estimator.
-    if strcmp(scheme, 'TR')
+    % With cfg.full_compensation_realization = 'components' (realization_receiver_config, paper Sec. VII),
+    % every order P >= 1 uses the same realization (full_compensation.m), so 'TR' and 'AF1' coincide.
+    % Otherwise 'TR' is the timing recovery (timing_recovery.m) and 'AF1' the order 1 by full_compensation.m.
+    components_realization = isfield(cfg, 'full_compensation_realization') && ...
+        strcmp(cfg.full_compensation_realization, 'components');
+    if strcmp(scheme, 'TR') && ~components_realization
         cfg.timing_recovery_mode = code_mode;
         compensated_symbols = timing_recovery(chain.Rx, chain.Rx_up, chain.Tx, chain.Rx_phi, cfg);
         return

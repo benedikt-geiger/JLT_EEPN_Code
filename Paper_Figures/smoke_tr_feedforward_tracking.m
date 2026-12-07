@@ -1,9 +1,10 @@
 %SMOKE_TR_FEEDFORWARD_TRACKING Feed-forward timing recovery with an ideal low-pass at nu_TR
 %(fig:realization:tracking markers, fig:realization:jitter_psd).
 %
-%   Simulation  one chain realization (noise-free unless snr_dB is set), timing recovery in each mode
-%               (genie-aided, data-aided, blind) for each cut-off nu_TR: mean EEPN error power, and
-%               the PSD of the residual timing component b_{l,1} - bhat_{l,1}
+%   Simulation  one chain realization (noise-free unless snr_dB is set), timing recovery (compensation of
+%               order P = 1, same realization as all orders P >= 1, realization_receiver_config) in each mode
+%               (genie-aided, data-aided, blind) for each cut-off nu_TR: mean instantaneous EEPN error power,
+%               and the PSD of the residual timing component b_{l,1} - bhat_{l,1}
 %   Theory      mean EEPN distortion power for tracking up to nu_TR (eepn.theory.tracking_mean_distortion_power)
 %               and the PSD of b_{l,1} above nu_TR (eepn.theory.fdpe_component_continuum_psd, p = 1)
 %   Powers normalized by 2 pi Delta_nu tau_CD, PSDs by Delta_nu tau_CD^2, frequencies as nu*tau_CD.
@@ -33,15 +34,15 @@ end
 
 discard = 303000;
 if num_interior_symbols < 1e6, discard = 30000; end
-cfg = timing_bandwidth_config('Terrestrial', num_interior_symbols + 2*discard);   % noise-free, 16-QAM
+cfg = system_config('Terrestrial');         % noise-free unless snr_dB is set
 sigma2_awgn = 0;
 if ~isnan(snr_dB), cfg.snr = snr_dB; sigma2_awgn = 10^(-snr_dB/10); end
+cfg = paper_receiver_config(cfg);
+cfg = realization_receiver_config(cfg);     % estimators of the data-aided and blind receivers (paper Tab. III)
+cfg.mod_order = 16;
+cfg.num_transmission_symbols = num_interior_symbols + 2*discard;
+cfg.compensation_order = 1;                 % timing recovery
 cfg = init_parameter(cfg);
-cfg = timing_recovery_preset(cfg, 'terrestrial_iterative');
-cfg.timing_recovery_data_aided_algorithm = 'xcorr_fft';
-cfg.timing_recovery_xcorr_alignment = 'center';
-cfg.timing_recovery_xcorr_block_length = cfg.timing_recovery_blind_xcorr_block_length;
-cfg.timing_recovery_akf_length = cfg.timing_recovery_blind_xcorr_akf_length;
 cfg.discard_symbols_analysis = discard;
 N_CD = cfg.CD_memory + 1;
 tau_CD = N_CD/cfg.symbol_rate;
@@ -50,7 +51,6 @@ psd_norm = cfg.linewidth*tau_CD^2;
 interior = discard+1:cfg.num_transmission_symbols-discard-1;
 
 normalized_error_power = @(y, tx) (mean(abs(y(interior) - tx(interior)).^2) - sigma2_awgn)/power_norm;
-timing_component = @(fit) N_CD*fit.slope(:)/sqrt(12);   % b_{l,1} from the slope of the phase fit
 
 %% Theory
 nu_TR_all = [cutoffs, cfg.symbol_rate/2];   % last entry: no low-pass
@@ -68,15 +68,14 @@ psd_theory = cellfun(@(psd) psd/psd_norm, psd_theory, 'UniformOutput', false);
 
 %% Simulation
 rng(seed);
-[rx, tx, phi, rx_up] = generate_received_symbols(cfg);
+[rx, tx, phi] = generate_received_symbols(cfg);
 tx = tx(:);
+mean_CPR = normalized_error_power(CPR(rx, tx, phi, cfg), tx);   % genie-aided CPR (paper_receiver_config)
 genie_cfg = cfg;
-genie_cfg.CPR_mode = 'phase_based';
-genie_cfg.timing_recovery_mode = 'phase_based';
-mean_CPR = normalized_error_power(CPR(rx, tx, phi, genie_cfg), tx);
-[y, ~, fit_true] = timing_recovery(rx, rx_up, tx, phi, genie_cfg);
+genie_cfg.full_compensation_mode = 'phase_based';
+[y, ~, components_true] = full_compensation(rx, tx, phi, genie_cfg);
 mean_TR_no_lowpass = normalized_error_power(y, tx);
-b1_true = timing_component(fit_true);
+b1_true = components_true(:, 2);            % column p+1 = FDPE component b_{l,p}
 
 num_sweep = numel(nu_TR_all);
 mean_simulation = zeros(num_sweep, numel(modes));
@@ -84,12 +83,11 @@ b1_estimate = cell(num_sweep, numel(modes));
 for k = 1:num_sweep
     for m = 1:numel(modes)
         mode_cfg = cfg;
-        mode_cfg.timing_recovery_mode = eepn.rx.receiver_code_mode(modes{m});
-        if k <= numel(cutoffs), mode_cfg.timing_recovery_cutoff_hz = cutoffs(k); end
-        if strcmp(modes{m}, 'blind'), mode_cfg.timing_recovery_blind_algorithm = 'xcorr_iterative'; mode_cfg.timing_recovery_iterations = 2; end
-        [y, ~, fit] = timing_recovery(rx, rx_up, tx, phi, mode_cfg);
+        mode_cfg.full_compensation_mode = eepn.rx.receiver_code_mode(modes{m});
+        if k <= numel(cutoffs), mode_cfg.full_compensation_cutoff_hz = cutoffs(k); end
+        [y, ~, components] = full_compensation(rx, tx, phi, mode_cfg);   % tx: phase ambiguity only in blind mode
         mean_simulation(k, m) = normalized_error_power(y, tx);
-        b1_estimate{k, m} = timing_component(fit);
+        b1_estimate{k, m} = components(:, 2);
     end
 end
 fprintf('Mean EEPN error power / (2 pi Delta_nu tau_CD), no low-pass: genie %.4f, data-aided %.4f, blind %.4f, theory %.4f\n', ...
@@ -143,8 +141,8 @@ if save_results
     end
     parameters = struct('snr_dB', snr_dB, 'num_interior_symbols', num_interior_symbols, 'discard', discard, ...
         'seed', seed, 'cutoffs_Hz', cutoffs, 'psd_cutoffs_Hz', psd_cutoffs, 'modes', {modes}, ...
-        'receiver', 'preset terrestrial_iterative; data-aided xcorr_fft; blind xcorr_iterative, 2 iterations', ...
+        'receiver', 'realization_receiver_config: components realization of order P = 1 (N_est = 512, hop 128, Q = 15)', ...
         'welch', sprintf('kaiser(14), nfft = %d, 50 %% overlap, two-sided folded; %d log bins', nfft, num_bins), ...
-        'b1', 'N_CD*a1/sqrt(12); true b1 = genie slope without cut-off; theory masked to nu > nu_TR');
+        'b1', 'component of order 1; true b1 = genie component without cut-off; theory masked to nu > nu_TR');
     eepn.io.write_run_info(out_dir, mfilename('fullpath'), parameters, cfg, written_files);
 end

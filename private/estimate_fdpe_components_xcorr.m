@@ -7,10 +7,10 @@ function components = estimate_fdpe_components_xcorr(Rx_symbols, reference_symbo
 %     2. per estimation window of cfg.full_compensation_estimation_window symbols (N_est), started
 %        every cfg.full_compensation_estimation_hop symbols: cross-correlation with the reference
 %        symbols (transmitted symbols or decisions), kept for |q| <= cfg.full_compensation_akf_length (Q),
-%     3. phase of its DFT on 2Q+1 frequencies, least-squares projection onto psi_1..psi_P
-%        (eepn.theory.orthonormal_polynomial_basis at the 2Q+1 frequencies),
+%     3. phase of its DFT on the 2Q+1 frequencies f = v*R_sym/(2Q+1), v = -Q..Q, least-squares
+%        projection onto psi_1..psi_P (eepn.theory.orthonormal_polynomial_basis at these frequencies),
 %     4. linear interpolation between the window centers (held constant outside),
-%     5. optional ideal low-pass on the components (cfg.full_compensation_cutoff_hz, default Inf).
+%     5. optional ideal low-pass on the components (cfg.full_compensation_cutoff_hz, lowpass_fdpe_components.m).
 %   Used by the 'components' realization of full_compensation.m.
 
     N = numel(Rx_symbols);
@@ -20,15 +20,14 @@ function components = estimate_fdpe_components_xcorr(Rx_symbols, reference_symbo
     Q = cfg.full_compensation_akf_length;
     N_est = cfg.full_compensation_estimation_window;
     hop = cfg.full_compensation_estimation_hop;
-    cutoff = Inf;
-    if isfield(cfg, 'full_compensation_cutoff_hz')
-        cutoff = cfg.full_compensation_cutoff_hz;
-    end
 
     starts = (1:hop:N-N_est+1).';
     centers = starts + (N_est-1)/2;
     N_CD = cfg.CD_memory + 1;
-    basis = sqrt(N_CD)*eepn.theory.orthonormal_polynomial_basis(N_CD, P, linspace(-1, 1, 2*Q+1).');
+    % The DFT of the 2Q+1 lags lies at u = f/R_sym = v/(2Q+1), v = -Q..Q; the basis argument x = 1 is the
+    % window end k = M, i.e. u = M/N_CD, hence x = u*N_CD/M.
+    u = (-Q:Q).'/(2*Q+1);
+    basis = sqrt(N_CD)*eepn.theory.orthonormal_polynomial_basis(N_CD, P, u*N_CD/((N_CD-1)/2));
     window_components = zeros(numel(starts), P);
     derotated = Rx_symbols.*exp(-1j*order0_phase);
     for first = 1:128:numel(starts)
@@ -39,11 +38,5 @@ function components = estimate_fdpe_components_xcorr(Rx_symbols, reference_symbo
     end
     positions = min(max((1:N).', centers(1)), centers(end));
     components = [order0_phase, interp1(centers, window_components, positions, 'linear')];
-
-    if isfinite(cutoff)
-        frequency = (-floor(N/2):ceil(N/2)-1).'*cfg.symbol_rate/N;
-        spectrum = fftshift(fft(components(:, 2:end)), 1);
-        spectrum(abs(frequency) > cutoff, :) = 0;
-        components(:, 2:end) = real(ifft(ifftshift(spectrum, 1)));
-    end
+    components = lowpass_fdpe_components(components, cfg);
 end
