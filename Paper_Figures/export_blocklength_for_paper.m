@@ -27,7 +27,7 @@ switch run_profile
     otherwise
         error('Unknown run_profile "%s".', run_profile);
 end
-out_dir = eepn.io.export_folder('blocklength', run_profile);   % Tex_Code/data only for 'production'
+out_dir = eepn.io.export_folder('blocklength', run_profile);   % eepn_jlt_shared/data only for 'production'
 
 schemes = {'LOPC', 'CPR', 'TR'};            % paper Tab. II
 B_multipliers = [0.25 0.5 1 2 4 8];         % CCDFs and eigenvalues: B in multiples of N_CD (rounded on the coarse grid)

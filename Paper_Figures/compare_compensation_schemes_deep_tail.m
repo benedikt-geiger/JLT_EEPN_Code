@@ -11,8 +11,8 @@
 %   The CCDFs are pooled over M independent replications on a threshold grid fixed by the theory;
 %   the band is a bootstrap over the replications.
 %
-%   Export: <scheme>_<kind>.csv (Power,CCDF,CCDF_lo,CCDF_hi) with kind model, model_block,
-%   simulation (genie-aided) or simulation_<mode>; <scheme>_theory.csv (Power,CCDF);
+%   Export to eepn_jlt_shared/data/ccdf_distortion_power: <scheme>_<kind>.csv (Power,CCDF,CCDF_lo,CCDF_hi)
+%   with kind model, model_block, simulation (genie-aided) or <mode>; <scheme>_theory.csv (Power,CCDF);
 %   run_info_<script>.json.
 
 clear; close all;
@@ -32,10 +32,10 @@ switch run_profile
     otherwise
         error('Unknown run_profile "%s".', run_profile);
 end
-out_dir = eepn.io.export_folder('ccdf_instantaneous_power', run_profile);   % Tex_Code/data only for 'production'
+out_dir = eepn.io.export_folder('ccdf_distortion_power', run_profile);   % eepn_jlt_shared/data only for 'production'
 
 schemes = {'LOPC', 'CPR', 'TR', 'AF8'};     % paper Tab. II; AF<P> = compensation of order P
-modes = {'genie', 'data_aided', 'blind'};   % receiver realization: 'genie' | 'data_aided' | 'blind'
+modes = {'genie', 'blind'};                 % receiver realization: 'genie' | 'data_aided' | 'blind'
 linewidth_Tx_over_LO = 0;                   % transmitter linewidth Delta nu_Tx relative to the LO linewidth (0: none)
 
 cfg = system_config('Terrestrial');         % physical system, noise-free: isolates EEPN
@@ -44,15 +44,15 @@ cfg = realization_receiver_config(cfg);     % estimators of the data-aided and b
 cfg.linewidth_Tx = linewidth_Tx_over_LO*cfg.linewidth;
 cfg.mod_order = 16;
 cfg.num_transmission_symbols = N_sim;
-cfg.block_length_SNR_evaluation = 50;       % window of the moving variance of the EEPN-induced error
+cfg.block_length_SNR_evaluation = 1000;     % window of the moving variance of the EEPN-induced error
 cfg = init_parameter(cfg);
 % At least one filter block: the overlap-add filter leaves the first and last block half empty.
 cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);
 
-% Curves per scheme: the two model curves, then one simulation per mode. The genie-aided simulation
-% keeps the file name <scheme>_simulation.csv that the paper figure reads.
-kind_names = [{'model', 'model_block'}, strcat('simulation_', modes)];
-kind_names(strcmp(kind_names, 'simulation_genie')) = {'simulation'};
+% Curves per scheme: the two model curves, then one simulation per mode. File names as read by the
+% paper figure: <scheme>_simulation.csv (genie-aided), <scheme>_<mode>.csv (other modes).
+kind_names = [{'model', 'model_block'}, modes];
+kind_names(strcmp(kind_names, 'genie')) = {'simulation'};
 num_schemes = numel(schemes);
 num_kinds = numel(kind_names);
 
@@ -104,8 +104,8 @@ for s = 1:num_schemes
     for k = 3:num_kinds
         if isempty(curves{s, k}), continue; end
         simulation = curves{s, k};
-        mode_style = {'-', '-.', '--'};      % genie, data-aided, blind
-        plot(thresholds(simulation.reliable, s), simulation.ccdf(simulation.reliable), mode_style{k - 2}, ...
+        mode_style = containers.Map({'genie', 'data_aided', 'blind'}, {'-', '-.', '--'});
+        plot(thresholds(simulation.reliable, s), simulation.ccdf(simulation.reliable), mode_style(modes{k - 2}), ...
             'Color', colors(s, :), 'LineWidth', 1.5);
     end
 end

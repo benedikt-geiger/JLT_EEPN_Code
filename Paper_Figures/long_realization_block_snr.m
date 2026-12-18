@@ -12,7 +12,7 @@
 clear; close all;
 addpath('..'); addpath('../configs');
 
-save_results = true;    % long run 2026-11-30: exports after every batch; set back to false afterwards
+save_results = false;   % set to true only to overwrite the exported data, then back to false
 
 %% Parameters
 run_profile = 'production';                 % 'smoke' (short check, export to tempdir) or 'production'

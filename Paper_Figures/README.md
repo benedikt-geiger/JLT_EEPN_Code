@@ -4,8 +4,8 @@ Paper: `eepn_jlt_shared` (state 2026-12-13), figures in the order of `paper.tex`
 This folder is the only home of the paper scripts (no copies in `../experiments/`). Shared functions live in the
 namespace `../+eepn/`; `addpath('..')` at the top of each script makes it available. Run the scripts from this folder.
 All scripts write nothing by default; set `save_results = true` at the top of the script only for a deliberate export
-(no environment variables). The export folder is `Tex_Code/data/<name>` (`eepn.io.export_folder`; test profiles write to
-the temp folder), and every export writes `run_info_<script>.json`. Data files follow the scheme names
+(no environment variables). The export folder is `eepn_jlt_shared/data/<name>`, the folder the TikZ file reads
+(`eepn.io.export_folder`, since 2026-12-18; before: `Tex_Code/data`, copied by hand; test profiles write to the temp folder), and every export writes `run_info_<script>.json`. Data files follow the scheme names
 (`LOPC`, `CPR`, `TR`, `AF<P>`); the TikZ files that still read `LO_*`/`AF_*` must be switched when the data are re-exported.
 
 Columns: **Label** = `\label` in `eepn_jlt_shared`; **File in paper** = `tikz/*.tex` or `figures/*.png` there;
@@ -22,7 +22,7 @@ mean EEPN distortion power of LO-PC. Fast builds include pre-built PDFs (`\tikzp
 | Fig. | Label | tikz | Data (scratch) | Script | Status |
 |---|---|---|---|---|---|
 | 12 | `fig:instantaneous:eigenvalues` | `tikz/eigenvalues.tex` | `data/eigenvalues/` | `export_eigenvalues_for_paper.m` (LOPC, CPR, TR, AF8; files `AF8_*` after re-export) | final data |
-| 13 | `fig:instantaneous:ccdf` | `tikz/ccdf_distortion_power.tex` | `data/ccdf_instantaneous_power/` | `compare_compensation_schemes_deep_tail.m` | placeholder: data of 2026-10-01 with an older Terrestrial preset (N_CD = 8873) and P = 10. The script is set to P = 8 (scheme `AF8`, files `AF8_*.csv`); production run open, then switch the tikz case `AF` to `AF8` |
+| 13 | `fig:instantaneous:ccdf` | `tikz/ccdf_distortion_power.tex` | `data/ccdf_distortion_power/` | `compare_compensation_schemes_deep_tail.m` (modes genie, blind; moving-variance window 1000) | production 2026-12-09 (200 x 1e6 symbols, P = 8) with the former `tmp_production_fig13.m` = this script with the settings now in it; files renamed by hand `AF8_*` -> `AF_*`, `*_simulation_blind` -> `*_blind`. Next production run writes `AF8_*`, then switch the tikz case `AF` to `AF8` |
 | 14 | `fig:instantaneous:error_power` | `tikz/ccdf_error_power.tex` | `data/ccdf_error_power/` | `export_error_power_ccdf_for_paper.m` (theory always, simulation with `run_simulation = true`) | theory final (P = 8); simulation placeholder from `Tex_Code/data/blocklength/` (shaped only, no P = 8) |
 | 8 | `fig:mitigation:window` | `tikz/realization_window.tex` (scratch `eepn_jlt_scratch_figures_realization`) | `data/realization_estimation_window/` | `export_estimation_window_for_paper.m` (AF1, AF2, AF4, AF8 data-aided, no AWGN, N_est = 128..8192) | production 2026-12-01 (6 x 2^18 symbols); replaces the Codex PNG |
 | 9 | `fig:mitigation:order` | `tikz/realization_order.tex` (same scratch) | `data/realization_order_limit/` | `export_order_limit_for_paper.m` (AF1..AF30, genie, data-aided, blind 1 and 2 feedback rounds, AWGN 13.3 dB, N_est = 512) | production 2026-12-01 (6 x 2^18 symbols); replaces the Codex PNG |
@@ -54,7 +54,7 @@ Numbers from `eepn_jlt_shared/paper.aux` (build of 2026-12-13); all figures are 
 | 10 | `fig:realization:jitter_psd` | `realization_jitter_psd` | `data/realization/tr_ff*/` | `smoke_tr_feedforward_tracking.m` |
 | 11 | `fig:realization:tracking` | `realization_tracking` | `data/realization/tracking_theory_snr.csv`, `tr_snr_awgn_blind.csv` | theory: `export_realization_theory_for_paper.m` (mean, no coarse grid; `tracking_theory.csv`, while the tikz reads `tracking_theory_snr.csv`, source of that file unknown); markers: blind feed-forward realization (`tr_ff_long_awgn*/`) |
 | 12 | `fig:instantaneous:eigenvalues` | `eigenvalues` | `data/eigenvalues/` | `export_eigenvalues_for_paper.m` |
-| 13 | `fig:instantaneous:ccdf` | `ccdf_distortion_power` | `data/ccdf_distortion_power/` | `compare_compensation_schemes_deep_tail.m` |
+| 13 | `fig:instantaneous:ccdf` | `ccdf_distortion_power` | `data/ccdf_distortion_power/` | `compare_compensation_schemes_deep_tail.m` (production profile; see the status table above) |
 | 14 | `fig:instantaneous:error_power` | `ccdf_error_power` | `data/ccdf_error_power/` | `export_error_power_ccdf_for_paper.m` (`compare_error_power_compound.m` plots directly) |
 | 15 | `fig:instantaneous:acf` | `error_power_acf` | `data/error_power_acf/` | `export_error_power_acf_for_paper.m` |
 | 16 | `fig:statistics:psd` | `error_power_psd` | `data/error_power_acf/` | `export_error_power_acf_for_paper.m` |

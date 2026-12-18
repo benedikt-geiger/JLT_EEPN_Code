@@ -29,7 +29,7 @@ switch run_profile
     otherwise
         error('Unknown run_profile "%s".', run_profile);
 end
-out_dir = eepn.io.export_folder('error_power_acf', run_profile);   % Tex_Code/data only for 'production'
+out_dir = eepn.io.export_folder('error_power_acf', run_profile);   % eepn_jlt_shared/data only for 'production'
 
 schemes = {'LOPC', 'CPR', 'TR', 'AF8'};     % paper Tab. II; AF<P> = compensation of order P
 seed = 11;

@@ -154,7 +154,7 @@ end
 
 function test_export_folder(testCase)
     project_dir = fileparts(fileparts(fileparts(mfilename('fullpath'))));
-    paper_folder = fullfile(project_dir, 'Tex_Code', 'data', 'blocklength');
+    paper_folder = fullfile(project_dir, 'eepn_jlt_shared', 'data', 'blocklength');
     verifyEqual(testCase, eepn.io.export_folder('blocklength'), paper_folder);
     verifyEqual(testCase, eepn.io.export_folder('blocklength', 'production'), paper_folder);
     verifyEqual(testCase, eepn.io.export_folder('blocklength', 'smoke'), fullfile(tempdir, 'blocklength_smoke'));
