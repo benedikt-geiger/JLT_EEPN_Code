@@ -26,7 +26,7 @@ nu_TR_tau_CD = logspace(-2, 2, 200).';      % normalized cut-off frequencies of 
 orders = (0:20).';                          % orders of the order curve
 snr_awgn_dB = 13.3;
 B = 50000;                                  % block length in symbols
-N_coarse = 200;                             % coarse grid: N' = 200 increments, N'_CD = 201 samples
+N_coarse = 52;                              % coarse grid: N' = 52 increments, N'_CD = 53 samples
 n_fft = 2^16;                               % points of the FFT inversion
 
 cfg = system_config('Terrestrial');

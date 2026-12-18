@@ -1,0 +1,287 @@
+\documentclass[11pt]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[ngerman]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{mathtools}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\newcommand{\Ncd}{N_{\mathrm{CD}}}
+\newcommand{\tcd}{\tau_{\mathrm{CD}}}
+\newcommand{\sph}{\sigma_{\mathrm{ph}}}
+\newcommand{\Rs}{R_{\mathrm{sym}}}
+\newcommand{\Ts}{T_{\mathrm{sym}}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\sEEPN}{\sigma^2_{\mathrm{EEPN},\ell}}
+\newcommand{\was}[1]{\par\noindent\textbf{Was passiert:} #1\par}
+\newcommand{\woher}[1]{\par\noindent\textbf{Woher:} #1\par}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\title{Grenzwert der normierten Korrelationszeit\\ $\gamma_0/\Ncd\to 32/(15\pi)$ für große Kompensationsordnung $P$\\[2pt]
+\large Herleitung Schritt für Schritt, ohne die Polynome $C(\Delta\ell)$}
+\author{Begleitdokument (Claude, 2026-12-10)}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Überblick}
+
+\textbf{Ziel.} Die Korrelationszeit ist $\gamma_0=\sum_{\Delta\ell}C(\Delta\ell)/C(0)$. Für LO-PC, CPR und TR gilt $\gamma_0/\Ncd=3/5$, $5/7$, $250/363$. Gezeigt wird
+\begin{equation*}
+\lim_{P\to\infty}\frac{\gamma_0}{\Ncd}=\frac{32}{15\pi}\approx0.679 .
+\end{equation*}
+
+\textbf{Idee.} Zähler und Nenner werden getrennt berechnet, beide ohne die Autokovarianz $C(\Delta\ell)$ selbst:
+\begin{itemize}
+\item Zähler $\sum_{\Delta\ell}C(\Delta\ell)$: über die PSD der FDPE-Komponenten (Teil A, Schritte 1--10).
+\item Nenner $C(0)$: über die Eigenwerte aus Tab.~III und eine Rayleigh-Summe (Teil B, Schritte 11--15).
+\item Grenzwert $P\to\infty$: über die Debye-Asymptotik der sphärischen Bessel-Funktionen (Teil C, Schritte 16--21).
+\end{itemize}
+
+\textbf{Annahmen.} Kontinuum $\Ncd\gg1$; genie-gestützte Kompensation der Ordnung $P\geqslant0$ (CPR: $P=0$, TR: $P=1$).
+
+\textbf{Lokale Symbole} (nur in diesem Dokument, aus den freien Buchstaben von \texttt{notation.tex}):
+$\Psi_p(\nu)$ Frequenzgang des Filters $\varphi\mapsto b_p$;
+$\beta_{pq}(\Delta\ell)$ Kreuzkovarianz der Komponenten;
+$G_P(\nu)$ Anteil der Phasenleistung bei der Frequenz $\nu$, der nach der Kompensation übrig bleibt;
+$z$ normierte Frequenz;
+$Q_P$ Integral im Zähler;
+$s_P$ Klammer im Nenner;
+$v$ kontinuierliche Bessel-Ordnung.
+
+\newpage
+% =====================================================================
+\section*{Teil A: Zähler $\sum_{\Delta\ell}C(\Delta\ell)$}
+
+\subsection*{Schritt 1: Definition}
+\was{Die Korrelationszeit ist der Quotient aus der Fläche unter der Autokovarianz und ihrem Wert bei null.}
+\begin{equation}
+\gamma_0=\frac{\sum_{\Delta\ell}C(\Delta\ell)}{C(0)} .
+\end{equation}
+\woher{Definition von $\gamma_0$ in \texttt{notation.tex} (shared paper, Sec.~VIII-D). Zähler und Nenner werden im Folgenden getrennt berechnet.}
+
+\subsection*{Schritt 2: Verzerrungsleistung als Summe quadrierter Komponenten}
+\was{Nach der Kompensation der Ordnung $P$ bleiben nur die FDPE-Komponenten mit $p>P$ übrig. Die EEPN-Verzerrungsleistung ist die Summe ihrer Quadrate.}
+\begin{equation}
+\sEEPN=\sum_{p=P+1}^{\infty}b_{\ell,p}^2 .
+\end{equation}
+\woher{Die Restphase ist $\theta^{\mathrm{res}}_\ell(f)=\sum_{p>P}b_{\ell,p}\psi_p(f/\Rs)$. Es gilt $\sEEPN=\sum_q|\Theta^{\mathrm{res}}_\ell(q)|^2=\frac{1}{\Rs}\int(\theta^{\mathrm{res}}_\ell(f))^2\,\mathrm{d}f$ (Parseval der Fourier-Koeffizienten). Da die $\psi_p$ orthonormal sind, bleibt die Summe der Quadrate (Eintrag $b_{t,p}$ in \texttt{notation.tex}).}
+
+\subsection*{Schritt 3: Jede Komponente ist die gefilterte LO-Phase}
+\was{Die Komponente $b_{\ell,p}$ ist ein gewichteter Mittelwert der LO-Phase über das CD-Fenster, also ein lineares Filter mit dem Frequenzgang $\Psi_p(\nu)$.}
+\begin{align}
+b_{\ell,p}&=\int_{-1/2}^{1/2}\psi_p(u)\,\varphi_{\ell\Ts-u\tcd}\,\mathrm{d}u,\\
+\Psi_p(\nu)&=\int_{-1/2}^{1/2}\psi_p(u)\exp(-\mathrm{j}2\pi\nu u\tcd)\,\mathrm{d}u .
+\end{align}
+\woher{\texttt{notation.tex}: $b_{\ell,p}=\frac{1}{\Ncd}\sum_k\psi_p(u_k)\varphi_{\ell-k}$ für $p\geqslant1$. Mit $u_k=k/\Ncd$ und $k\Ts=u_k\Ncd\Ts\approx u_k\tcd$ wird die Summe für $\Ncd\gg1$ zum Integral. Eine Verzögerung um $u\tcd$ hat den Frequenzgang $\exp(-\mathrm{j}2\pi\nu u\tcd)$.}
+
+\subsection*{Schritt 4: Betragsquadrat des Frequenzgangs}
+\was{Die Fourier-Transformierte eines Legendre-Polynoms ist eine sphärische Bessel-Funktion.}
+\begin{equation}
+|\Psi_p(\nu)|^2=(2p+1)\,j_p^2(\pi\nu\tcd) .
+\end{equation}
+\woher{Shared paper: $\psi_p(u)=\sqrt{2p+1}\,P_p(2u)$. Mit $x=2u$ ist
+\[
+\Psi_p(\nu)=\frac{\sqrt{2p+1}}{2}\int_{-1}^{1}P_p(x)\exp(-\mathrm{j}\pi\nu\tcd x)\,\mathrm{d}x=\sqrt{2p+1}\,(-\mathrm{j})^p j_p(\pi\nu\tcd),
+\]
+nach der Fourier-Transformierten der Legendre-Polynome (DLMF §18.17). Das ist derselbe Faktor wie in der PSD $S_{b_p}(\nu)$ des shared paper (Sec.~IV-B).}
+
+\subsection*{Schritt 5: PSD und Kreuz-PSD der Komponenten}
+\was{Alle Komponenten sind Filterungen derselben LO-Phase. Ihre (Kreuz-)PSDs sind deshalb Produkte der Frequenzgänge mit $S_\varphi(\nu)$.}
+\begin{equation}
+S_{b_pb_q}(\nu)=\Psi_p(\nu)\,\Psi_q^{\star}(\nu)\,S_\varphi(\nu),\qquad S_\varphi(\nu)=\frac{\Delta\nu}{2\pi\nu^2} .
+\end{equation}
+\woher{Kreuz-PSD zweier linear gefilterter Versionen desselben Prozesses (Wiener--Chintschin, z.\,B. Papoulis). $S_\varphi(\nu)$ aus \texttt{notation.tex}. Obwohl $\varphi$ nicht stationär ist, sind die $b_{\ell,p}$ mit $p\geqslant1$ stationär: $\psi_p$ ist orthogonal zu $\psi_0=1$, also ist $\Psi_p(0)=0$, und $|\Psi_p(\nu)|^2\propto\nu^{2p}$ hebt den Pol $1/\nu^2$ auf. Wegen $P\geqslant0$ treten nur $p\geqslant1$ auf.}
+
+\subsection*{Schritt 6: Isserlis}
+\was{Die Kovarianz zweier Quadrate gemeinsam gaußscher Größen ist das doppelte Quadrat ihrer Kovarianz. Damit wird $C(\Delta\ell)$ eine Doppelsumme über die Komponenten.}
+\begin{equation}
+C(\Delta\ell)=\sum_{p,q>P}\operatorname{Cov}\{b_{\ell,p}^2,\,b_{\ell+\Delta\ell,q}^2\}=2\sum_{p,q>P}\beta_{pq}^2(\Delta\ell),\qquad
+\beta_{pq}(\Delta\ell)=\E\{b_{\ell,p}\,b_{\ell+\Delta\ell,q}\} .
+\end{equation}
+\woher{Schritt~2 in $C(\Delta\ell)=\operatorname{Cov}\{\sigma^2_{\mathrm{EEPN},\ell},\sigma^2_{\mathrm{EEPN},\ell+\Delta\ell}\}$ eingesetzt. Für mittelwertfreie, gemeinsam gaußsche $a,c$ gilt $\E\{a^2c^2\}=\E\{a^2\}\E\{c^2\}+2(\E\{ac\})^2$ (Isserlis, 1918), also $\operatorname{Cov}\{a^2,c^2\}=2(\E\{ac\})^2$. Die $b_{\ell,p}$ sind gemeinsam gaußsch, weil sie linear in der gaußschen LO-Phase sind.}
+
+\subsection*{Schritt 7: Summe über die Verschiebungen (Parseval)}
+\was{Die Summe der quadrierten Kreuzkovarianz über alle Verschiebungen ist das Integral über die quadrierte Kreuz-PSD.}
+\begin{equation}
+\sum_{\Delta\ell}\beta_{pq}^2(\Delta\ell)=\Rs\int_{-\infty}^{\infty}\bigl|S_{b_pb_q}(\nu)\bigr|^2\,\mathrm{d}\nu .
+\end{equation}
+\woher{$S_{b_pb_q}(\nu)=\Ts\sum_{\Delta\ell}\beta_{pq}(\Delta\ell)\exp(-\mathrm{j}2\pi\nu\Delta\ell\Ts)$ ist die zweiseitige PSD pro Hz der Folge (\texttt{notation.tex}). Parseval für die DTFT liefert $\sum|\beta|^2=\Rs\int_{-\Rs/2}^{\Rs/2}|S|^2\,\mathrm{d}\nu$, und $\beta_{pq}$ ist reell. Die Grenzen lassen sich auf $\pm\infty$ ausdehnen, weil das Spektrum bei $\nu\sim1/\tcd\ll\Rs$ liegt ($\Ncd\gg1$).}
+
+\subsection*{Schritt 8: Rang eins, die Doppelsumme faktorisiert}
+\was{Wegen der Produktform aus Schritt~5 zerfällt die Doppelsumme über $p,q$ in das Quadrat einer einfachen Summe.}
+\begin{align}
+\sum_{p,q>P}\bigl|S_{b_pb_q}(\nu)\bigr|^2&=\sum_{p>P}|\Psi_p(\nu)|^2\sum_{q>P}|\Psi_q(\nu)|^2\,S_\varphi^2(\nu)=\bigl(G_P(\nu)\,S_\varphi(\nu)\bigr)^2,\\
+G_P(\nu)&=\sum_{p=P+1}^{\infty}|\Psi_p(\nu)|^2 .
+\end{align}
+\woher{Schritt~5: Die Kreuz-PSD-Matrix $[S_{b_pb_q}(\nu)]_{pq}$ hat Rang eins, weil alle Komponenten aus derselben LO-Phase entstehen. Mit den Schritten~6 und~7 folgt}
+\begin{equation}
+\sum_{\Delta\ell}C(\Delta\ell)=2\Rs\int_{-\infty}^{\infty}\bigl(G_P(\nu)\,S_\varphi(\nu)\bigr)^2\,\mathrm{d}\nu .
+\end{equation}
+
+\subsection*{Schritt 9: Vollständigkeit, $G_P$ als Rest}
+\was{Summiert über alle Ordnungen ergeben die Filter zusammen genau eins. $G_P(\nu)$ ist deshalb eins minus die kompensierten Ordnungen.}
+\begin{equation}
+\sum_{p=0}^{\infty}|\Psi_p(\nu)|^2=1
+\quad\Longrightarrow\quad
+G_P(\nu)=1-\sum_{p=0}^{P}(2p+1)\,j_p^2(\pi\nu\tcd) .
+\end{equation}
+\woher{$\Psi_p(\nu)$ ist das Skalarprodukt von $\psi_p$ mit $g(u)=\exp(\mathrm{j}2\pi\nu u\tcd)$ auf $[-\frac12,\frac12]$. Die $\psi_p$ bilden dort eine vollständige Orthonormalbasis. Nach Parseval ist $\sum_p|\Psi_p|^2=\int_{-1/2}^{1/2}|g(u)|^2\,\mathrm{d}u=1$ (gleichbedeutend mit $\sum_n(2n+1)j_n^2=1$, DLMF §10.60). Zusammen mit Schritt~4 folgt die rechte Seite.}
+
+\subsection*{Schritt 10: Normierte Frequenz und Konstanten}
+\was{Wir setzen $z=\pi\nu\tcd$ und $S_\varphi(\nu)$ in Schritt~8 ein und drücken $\Delta\nu$ und $\tcd$ durch $\sph^2$ und $\Ncd$ aus.}
+\begin{equation}
+\sum_{\Delta\ell}C(\Delta\ell)=\pi\Rs\,\Delta\nu^2\tcd^3\,Q_P=\frac{\sph^4\Ncd^3}{4\pi}\,Q_P,\qquad
+Q_P=\int_0^{\infty}\frac{G_P^2(z)}{z^4}\,\mathrm{d}z .
+\end{equation}
+\woher{Gerader Integrand: $\int_{-\infty}^{\infty}=2\int_0^{\infty}$. Mit $S_\varphi^2=\Delta\nu^2/(4\pi^2\nu^4)$, $\nu=z/(\pi\tcd)$ und $\mathrm{d}\nu=\mathrm{d}z/(\pi\tcd)$ ergibt sich $2\Rs\cdot2\cdot\frac{\Delta\nu^2}{4\pi^2}(\pi\tcd)^3Q_P=\pi\Rs\Delta\nu^2\tcd^3Q_P$. Dann $\Rs\tcd=\Ncd$ und $\Delta\nu\tcd=\sph^2\Ncd/(2\pi)$ (aus $\sph^2=2\pi\Delta\nu\Ts$ und $\Ncd\approx\tcd\Rs$, \texttt{notation.tex}). Hier steht $G_P(z)$ kurz für $G_P(\nu)$ bei $\nu=z/(\pi\tcd)$.}
+
+\textbf{Zwischenergebnis A:} Der Zähler ist ein einziges Integral über $G_P^2(z)/z^4$. Für CPR ($P=0$, $G_0=1-\sin^2z/z^2$) ergibt es numerisch $Q_0=4\pi/63$.
+
+\newpage
+% =====================================================================
+\section*{Teil B: Nenner $C(0)$}
+
+\subsection*{Schritt 11: Varianz über die Eigenwerte}
+\was{Die Varianz der Verzerrungsleistung ist die Summe der quadrierten Eigenwerte.}
+\begin{equation}
+C(0)=\operatorname{Var}\{\sEEPN\}=2\sph^4\sum_i\lambda_i^2 .
+\end{equation}
+\woher{Sec.~VI: $\sEEPN=\sph^2\sum_i\lambda_i\xi_{\ell,i}^2$ mit unabhängigen $\xi_{\ell,i}\sim\mathcal{N}(0,1)$ (\texttt{notation.tex}, $\boldsymbol{\xi}_\ell$). Jedes $\xi^2$ ist $\chi^2_1$-verteilt mit Varianz~2.}
+
+\subsection*{Schritt 12: Eigenwerte über Bessel-Nullstellen}
+\was{Im Kontinuum sind die Eigenwerte für Ordnung $P$ zwei Familien, gegeben durch die Nullstellen von $j_{P-1}$ und $j_P$.}
+\begin{equation}
+\lambda_i\in\Bigl\{\frac{\Ncd}{4\zeta_{P-1,i}^2}\Bigr\}_{i\geqslant1}\cup\Bigl\{\frac{\Ncd}{4\zeta_{P,i}^2}\Bigr\}_{i\geqslant1} .
+\end{equation}
+\woher{Tab.~III des shared paper ($\zeta_{p,i}$: $i$-te positive Nullstelle von $j_p$, \texttt{notation.tex}). Dort ist sie für $i\ll\Ncd$ angegeben. Für die Summe der Quadrate reicht das, weil die großen Eigenwerte dominieren. Numerisch geprüft gegen die diskrete Matrix $\mathbf{A}^{(P)}$ ($\Ncd=2001$, $P=2,4,8,16$; Übereinstimmung auf mindestens vier Stellen). Für $P=0$ ist $j_{-1}(z)=\cos z/z$ mit Nullstellen $(i-\frac12)\pi$; zusammen mit $j_0$ (Nullstellen $i\pi$) ergibt das die CPR-Eigenwerte $\Ncd/(k^2\pi^2)$.}
+
+\subsection*{Schritt 13: Summe der Quadrate}
+\was{Wir quadrieren die Eigenwerte aus Schritt~12 und summieren.}
+\begin{equation}
+\sum_i\lambda_i^2=\frac{\Ncd^2}{16}\Bigl(\sum_{i}\zeta_{P-1,i}^{-4}+\sum_{i}\zeta_{P,i}^{-4}\Bigr) .
+\end{equation}
+\woher{Direkt aus Schritt~12.}
+
+\subsection*{Schritt 14: Rayleigh-Summe}
+\was{Die Summe der inversen vierten Potenzen der Nullstellen einer Bessel-Funktion ist in geschlossener Form bekannt.}
+\begin{equation}
+\sum_{i}\zeta_{p,i}^{-4}=\frac{1}{16\,(p+\frac32)^2(p+\frac52)} .
+\end{equation}
+\woher{$j_p(z)=\sqrt{\pi/(2z)}\,J_{p+1/2}(z)$ (DLMF 10.47.3), also sind die $\zeta_{p,i}$ die Nullstellen von $J_{p+1/2}$. Rayleigh-Funktion $\sum_k j_{\mu,k}^{-4}=1/(16(\mu+1)^2(\mu+2))$ (DLMF §10.21(viii)) mit $\mu=p+\frac12$. Gilt für $\mu>-1$, also auch für $p=-1$ (CPR).}
+
+\subsection*{Schritt 15: Nenner in geschlossener Form}
+\was{Schritte 11, 13 und 14 zusammen.}
+\begin{equation}
+C(0)=\frac{\sph^4\Ncd^2}{128}\,s_P,\qquad
+s_P=\frac{1}{(P+\frac12)^2(P+\frac32)}+\frac{1}{(P+\frac32)^2(P+\frac52)} .
+\end{equation}
+\woher{Einsetzen: $2\sph^4\cdot\frac{\Ncd^2}{16}\cdot\frac{1}{16}\,s_P$. Probe CPR: $s_0=\frac83+\frac{8}{45}=\frac{128}{45}$, also $C(0)=\sph^4\Ncd^2/45$, wie in der Tabelle von \texttt{notation.tex} ($\operatorname{Var}/\sph^4=(\Ncd^2-1)(2\Ncd^2+7)/(90\Ncd^2)\approx\Ncd^2/45$).}
+
+\textbf{Zwischenergebnis B} (exakt im Kontinuum, für jedes $P$): Aus Schritt~10 und~15 folgt
+\begin{equation}
+\frac{\gamma_0}{\Ncd}=\frac{32\,Q_P}{\pi\,s_P} .
+\end{equation}
+Probe: $P=0$ mit $Q_0=4\pi/63$ gibt $\frac{32\cdot4\pi/63}{\pi\cdot128/45}=\frac57$. $P=1$ gibt numerisch $250/363$.
+
+\newpage
+% =====================================================================
+\section*{Teil C: Grenzwert $P\to\infty$}
+
+\subsection*{Schritt 16: Nenner für großes $P$}
+\was{Beide Summanden von $s_P$ verhalten sich wie $1/P^3$.}
+\begin{equation}
+s_P\to\frac{2}{P^3}\quad\Longrightarrow\quad C(0)\to\frac{\sph^4\Ncd^2}{64P^3} .
+\end{equation}
+\woher{Schritt~15, führender Term in $1/P$.}
+
+\subsection*{Schritt 17: Debye-Asymptotik einer Bessel-Funktion}
+\was{Für große Ordnung und großes Argument schwingt $j_p^2(z)$ oberhalb von $z\approx p$ mit der unten angegebenen Hüllkurve und ist darunter verschwindend klein. Über die Schwingung gemittelt gilt}
+\begin{equation}
+j_p^2(z)\approx
+\begin{cases}
+\dfrac{1}{2z\sqrt{z^2-(p+\frac12)^2}}, & z>p+\frac12,\\[8pt]
+0, & z<p+\frac12 .
+\end{cases}
+\end{equation}
+\woher{Debye-Entwicklung von $J_\mu(z)$ für $z>\mu$: $J_\mu(z)\approx\sqrt{2/(\pi\sqrt{z^2-\mu^2})}\cos(\cdots)$; für $z<\mu$ fällt $J_\mu$ exponentiell ab (DLMF §10.19(ii)). Mittelwert von $\cos^2$ ist $\frac12$. Mit $j_p^2=\frac{\pi}{2z}J_{p+1/2}^2$ (DLMF 10.47.3) folgt die Formel.}
+
+\subsection*{Schritt 18: Summe über die kompensierten Ordnungen als Integral}
+\was{Für großes $P$ wird die Summe über $p$ zu einem Integral über die kontinuierliche Ordnung $v=p+\frac12$, mit $2p+1=2v$.}
+\begin{equation}
+\sum_{p=0}^{P}(2p+1)\,j_p^2(z)\approx\int_0^{\min(P,z)}\frac{v\,\mathrm{d}v}{z\sqrt{z^2-v^2}}
+=\begin{cases}
+1-\sqrt{1-P^2/z^2}, & z>P,\\
+1, & z\leqslant P .
+\end{cases}
+\end{equation}
+\woher{Schritt~17 eingesetzt; Summanden mit $v>z$ sind null, daher die obere Grenze $\min(P,z)$. Stammfunktion $-\sqrt{z^2-v^2}/z$. Für $z\leqslant P$ ergibt sich $\sqrt{z^2}/z=1$.}
+
+\subsection*{Schritt 19: Restfilter $G_P$ für großes $P$}
+\was{Mit Schritt~9 wird $G_P$ eine einfache Stufe mit Wurzelanstieg: Frequenzen unterhalb von $z=P$ (also $\nu<P/(\pi\tcd)$) sind vollständig kompensiert; darüber steigt der Rest gegen eins.}
+\begin{equation}
+G_P(z)\to
+\begin{cases}
+\sqrt{1-P^2/z^2}, & z>P,\\
+0, & z\leqslant P .
+\end{cases}
+\end{equation}
+\woher{$G_P=1-\sum_{p\leqslant P}(2p+1)j_p^2$ (Schritt~9) mit Schritt~18.}
+
+\subsection*{Schritt 20: Integral im Zähler}
+\was{Mit Schritt~19 wird $Q_P$ elementar.}
+\begin{equation}
+Q_P\to\int_P^{\infty}\frac{1-P^2/z^2}{z^4}\,\mathrm{d}z=\frac{1}{3P^3}-\frac{1}{5P^3}=\frac{2}{15P^3}
+\quad\Longrightarrow\quad
+\sum_{\Delta\ell}C(\Delta\ell)\to\frac{\sph^4\Ncd^3}{30\pi P^3} .
+\end{equation}
+\woher{$\int_P^\infty z^{-4}\,\mathrm{d}z=\frac{1}{3P^3}$ und $\int_P^\infty P^2z^{-6}\,\mathrm{d}z=\frac{1}{5P^3}$; dann Schritt~10. Numerisch: $P^3Q_P=0.110$, $0.121$, $0.127$ für $P=16$, $32$, $64$, gegen $2/15=0.133$.}
+
+\subsection*{Schritt 21: Ergebnis}
+\was{Quotient aus Schritt~20 und Schritt~16, geteilt durch $\Ncd$. Die Faktoren $\sph^4$ und $P^3$ kürzen sich.}
+\begin{equation}
+\lim_{P\to\infty}\frac{\gamma_0}{\Ncd}=\frac{1/(30\pi)}{1/64}=\frac{64}{30\pi}=\frac{32}{15\pi}\approx0.679 .
+\end{equation}
+\woher{Schritt~1 mit den Schritten~16 und~20. Gleichbedeutend: $32Q_P/(\pi s_P)$ aus Zwischenergebnis~B mit $Q_P\to2/(15P^3)$ und $s_P\to2/P^3$.}
+
+% =====================================================================
+\section*{Zahlenwerte}
+
+Zwischenergebnis~B, $Q_P$ numerisch integriert (MATLAB, 2026-12-10):
+
+\begin{center}
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+$P$ & 0 & 1 & 2 & 3 & 4 & 8 & 16 & 32 & 64 & 128\\
+\midrule
+$\gamma_0/\Ncd$ & 0.714 & 0.689 & 0.712 & 0.720 & 0.722 & 0.716 & 0.705 & 0.695 & 0.688 & 0.684\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$P=0$ und $P=1$ treffen $5/7$ und $250/363$ exakt. Der Verlauf ist nicht monoton (Maximum bei $P\approx4$) und nähert sich dem Grenzwert $0.679$ nur langsam, etwa wie $1/P$. Für die Ordnungen im Paper (z.\,B.\ $P=8$) ist der Grenzwert deshalb keine gute Näherung.
+
+\section*{Was nicht streng gezeigt ist}
+\begin{itemize}
+\item Schritt~17/18 ist ein asymptotisches Argument (Schwingung gemittelt, Summe durch Integral ersetzt), kein Beweis mit Fehlerschranke. Die Zahlen bestätigen ihn.
+\item Für endliches $P\geqslant1$ ist $Q_P$ nur numerisch bekannt; geschlossen ist nur der Grenzwert (und $Q_0=4\pi/63$, numerisch bestätigt).
+\item Alles gilt im Kontinuum $\Ncd\gg1$.
+\end{itemize}
+
+\section*{Quellen}
+\sloppy
+\begin{itemize}
+\item L.~Isserlis, ``On a formula for the product-moment coefficient of any order of a normal frequency distribution in any number of variables,'' \emph{Biometrika}, vol.~12, 1918 (Schritt~6).
+\item NIST Digital Library of Mathematical Functions (DLMF): §10.19(ii) Debye-Entwicklung (Schritt~17); §10.21(viii) Rayleigh-Funktion (Schritt~14); 10.47.3 sphärische Bessel-Funktionen (Schritte~14, 17); §10.60 Summen (Schritt~9); §18.17 Fourier-Transformierte der Legendre-Polynome (Schritt~4).
+\item A.~Papoulis, \emph{Probability, Random Variables, and Stochastic Processes} (PSD linear gefilterter Prozesse, Schritt~5).
+\item Shared paper: Sec.~IV-B ($S_{b_p}(\nu)$), Sec.~VI (Eigenzerlegung), Tab.~III (Eigenwerte über $\zeta_{p,i}$), Sec.~VIII-D ($\gamma_0$).
+\end{itemize}
+
+\end{document}

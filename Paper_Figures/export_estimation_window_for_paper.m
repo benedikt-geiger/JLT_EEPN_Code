@@ -1,11 +1,12 @@
-%EXPORT_ESTIMATION_WINDOW_FOR_PAPER Mean EEPN distortion power (and SNR) of the data-aided compensation of order P
-%over the estimation window (fig:mitigation:window), without AWGN.
+%EXPORT_ESTIMATION_WINDOW_FOR_PAPER Mean EEPN distortion power (and SNR) of the blind compensation of order P
+%over the estimation window (fig:mitigation:window), without AWGN and without transmitter phase noise.
 %
-%   Simulation  independent chain realizations (Terrestrial, 16-QAM, no AWGN), data-aided, for each estimation
-%               window N_est: CPR (P = 0, IDR window = N_est) and the compensation of order P = 1, 2, 4, 8 with the
-%               component estimator of full_compensation.m ('AF<P>', also for P = 1; its CPR stage keeps the IDR
-%               window of realization_receiver_config); mean instantaneous EEPN error power over the realizations
-%               (no AWGN, so it estimates the mean EEPN distortion power), 95 % confidence interval
+%   Simulation  independent chain realizations (Terrestrial, 16-QAM, no AWGN), blind, for each estimation
+%               window N_est: CPR (P = 0) and the compensation of order P = 1, 2, 4, 8 with the component
+%               estimator of full_compensation.m ('AF<P>', also for P = 1); the window of the (blind) CPR stage is
+%               N_est for all orders. The CPR curve has a lower variance, so it is averaged over more
+%               realizations (seeds_CPR) than the orders P >= 1 (seeds). Mean instantaneous EEPN error power over
+%               the realizations (no AWGN, so it estimates the mean EEPN distortion power), 95 % confidence interval
 %   Theory      mean EEPN distortion power of LO-PC (reference) and of each order, sigma_ph^2 times the sum of
 %               the derived eigenvalues (paper Tab. III, eq. TGN:mean_order)
 %   All powers are normalized to the mean EEPN distortion power of LO-PC; SNR = -10*log10 of the absolute power.
@@ -22,17 +23,18 @@ save_results = false;   % set to true only to overwrite the exported data, then 
 run_profile = 'smoke';                      % 'smoke' (about 30 s) | 'production' (a few minutes)
 switch run_profile
     case 'smoke'
-        seeds = 201; num_symbols = 2^17;
+        seeds = 201; seeds_CPR = 201; num_symbols = 2^17;
     case 'production'
-        seeds = 201:206; num_symbols = 2^18;
+        seeds = [801:806 901:924]; seeds_CPR = [seeds 1001:1090 2001:2120]; num_symbols = 2^18;
     otherwise
         error('Unknown run_profile "%s".', run_profile);
 end
 out_dir = eepn.io.export_folder('realization_estimation_window', run_profile);
 
 schemes = {'CPR', 'AF1', 'AF2', 'AF4', 'AF8'};   % AF<P> = compensation of order P, one estimator for P >= 1
+schemes_AF = schemes(2:end);
 theory_schemes = [{'LOPC'}, schemes];
-modes = {'data_aided'};
+modes = {'blind'};
 windows = [128 256 512 1024 2048 4096 8192];   % estimation window N_est in symbols
 
 cfg = system_config('Terrestrial');         % no AWGN
@@ -52,17 +54,21 @@ theory_orders = cellfun(@eepn.theory.compensation_order, theory_schemes);
 theory_orders(isnan(theory_orders)) = -1;   % LO-PC
 
 %% Simulation
-error_power = zeros(numel(schemes), numel(windows), numel(seeds));
+error_power_CPR = zeros(1, numel(windows), numel(seeds_CPR));
+error_power_AF = zeros(numel(schemes_AF), numel(windows), numel(seeds));
 for w = 1:numel(windows)
+    cfg.CPR_window_length = windows(w);          % the CPR stage of all orders uses the estimation window
     cfg.full_compensation_estimation_window = windows(w);
-    cfg_CPR = cfg;
-    cfg_CPR.CPR_window_length = windows(w);  % for CPR the IDR window is the estimation window
+    for r = 1:numel(seeds_CPR)
+        error_power_CPR(1, w, r) = eepn.sim.realization_mean_error_power(seeds_CPR(r), cfg, schemes(1), modes);
+    end
     for r = 1:numel(seeds)
-        error_power(1, w, r) = eepn.sim.realization_mean_error_power(seeds(r), cfg_CPR, schemes(1), modes);
-        error_power(2:end, w, r) = eepn.sim.realization_mean_error_power(seeds(r), cfg, schemes(2:end), modes);
+        error_power_AF(:, w, r) = eepn.sim.realization_mean_error_power(seeds(r), cfg, schemes_AF, modes);
     end
 end
-[snr, snr_low, snr_high] = eepn.stats.snr_confidence_interval(error_power, 3);
+[snr_CPR, snr_low_CPR, snr_high_CPR] = eepn.stats.snr_confidence_interval(error_power_CPR, 3);
+[snr_AF, snr_low_AF, snr_high_AF] = eepn.stats.snr_confidence_interval(error_power_AF, 3);
+snr = [snr_CPR; snr_AF]; snr_low = [snr_low_CPR; snr_low_AF]; snr_high = [snr_high_CPR; snr_high_AF];
 power_norm = 10.^(-snr/10)/mean_LOPC;
 power_norm_low = 10.^(-snr_high/10)/mean_LOPC;    % lower power end = upper SNR end
 power_norm_high = 10.^(-snr_low/10)/mean_LOPC;
@@ -95,9 +101,9 @@ if save_results
     eepn.io.write_csv(fullfile(out_dir, 'theory.csv'), 'P,PowerNorm,SNRdB', ...
         [theory_orders(:), mean_theory(:)/mean_LOPC, -10*log10(mean_theory(:))]);
     written_files{end+1} = 'theory.csv';
-    parameters = struct('run_profile', run_profile, 'seeds', seeds, 'num_symbols', num_symbols, ...
+    parameters = struct('run_profile', run_profile, 'seeds', seeds, 'seeds_CPR', seeds_CPR, 'num_symbols', num_symbols, ...
         'schemes', {schemes}, 'modes', {modes}, 'windows', windows, 'mean_LOPC', mean_LOPC, ...
         'error_power', ['mean instantaneous EEPN error power |y_l - x_l|^2, no AWGN, normalized to the mean ' ...
-        'EEPN distortion power of LO-PC; 95 % CI over realizations; CPR with IDR window = N_est']);
+        'EEPN distortion power of LO-PC; 95 % CI over realizations; CPR window = N_est for all orders']);
     eepn.io.write_run_info(out_dir, mfilename('fullpath'), parameters, cfg, written_files);
 end

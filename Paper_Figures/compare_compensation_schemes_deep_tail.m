@@ -35,13 +35,16 @@ end
 out_dir = eepn.io.export_folder('ccdf_instantaneous_power', run_profile);   % Tex_Code/data only for 'production'
 
 schemes = {'LOPC', 'CPR', 'TR', 'AF8'};     % paper Tab. II; AF<P> = compensation of order P
-modes = {'genie'};                          % receiver realization: 'genie' | 'data_aided' | 'blind'
+modes = {'genie', 'data_aided', 'blind'};   % receiver realization: 'genie' | 'data_aided' | 'blind'
+linewidth_Tx_over_LO = 0;                   % transmitter linewidth Delta nu_Tx relative to the LO linewidth (0: none)
 
 cfg = system_config('Terrestrial');         % physical system, noise-free: isolates EEPN
 cfg = paper_receiver_config(cfg);           % pulse shaping and receiver filters of all paper figures
+cfg = realization_receiver_config(cfg);     % estimators of the data-aided and blind receivers
+cfg.linewidth_Tx = linewidth_Tx_over_LO*cfg.linewidth;
 cfg.mod_order = 16;
 cfg.num_transmission_symbols = N_sim;
-cfg.block_length_SNR_evaluation = 1000;     % window of the moving variance of the EEPN-induced error
+cfg.block_length_SNR_evaluation = 50;       % window of the moving variance of the EEPN-induced error
 cfg = init_parameter(cfg);
 % At least one filter block: the overlap-add filter leaves the first and last block half empty.
 cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);
@@ -97,16 +100,18 @@ scheme_lines = gobjects(1, num_schemes);
 for s = 1:num_schemes
     scheme_lines(s) = plot(thresholds(:, s), ccdf_theory(:, s), ':', 'Color', colors(s, :));
     model = curves{s, 1};
-    plot(thresholds(model.reliable, s), model.ccdf(model.reliable), '--', 'Color', colors(s, :));
+    plot(thresholds(model.reliable, s), model.ccdf(model.reliable), '--', 'Color', colors(s, :), 'LineWidth', 0.5);
     for k = 3:num_kinds
         if isempty(curves{s, k}), continue; end
         simulation = curves{s, k};
-        plot(thresholds(simulation.reliable, s), simulation.ccdf(simulation.reliable), '-', 'Color', colors(s, :));
+        mode_style = {'-', '-.', '--'};      % genie, data-aided, blind
+        plot(thresholds(simulation.reliable, s), simulation.ccdf(simulation.reliable), mode_style{k - 2}, ...
+            'Color', colors(s, :), 'LineWidth', 1.5);
     end
 end
 set(gca, 'YScale', 'log'); grid on;
 xlabel('EEPN distortion power'); ylabel('CCDF');
-title('solid: simulation, dashed: model, dotted: theory');
+title('thick: simulation (solid genie, dash-dot data-aided, dashed blind), thin dashed: model, dotted: theory');
 legend(scheme_lines, schemes);
 
 %% Export

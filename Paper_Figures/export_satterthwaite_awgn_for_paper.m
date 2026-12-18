@@ -20,9 +20,7 @@ out_dir = eepn.io.export_folder('blocklength');
 schemes = {'LOPC', 'CPR', 'TR', 'AF8'};     % paper Tab. II; AF<P> = compensation of order P
 B_multipliers = [0 0.25 1 2 4 8 16 32 64];  % block length B in multiples of N_CD (0: B' = 1, a single symbol)
 AF_max_multiplier = 16;                     % orders P >= 2: block lengths up to 16 N_CD
-N_coarse = 52;                              % coarse grid of LO-PC, CPR, TR: N' = 52 increments
-% P = 8 needs a finer coarse grid: N' = 52 gives B_eff = 8.75 instead of 9.89 for a single symbol.
-N_coarse_AF = 208;
+N_coarse = 52;                              % coarse grid: N' = 52 increments, N'_CD = 53 samples
 awgn_ratios = [0 1 10];                     % s = AWGN-to-EEPN mean power ratio (0: EEPN only)
 ccdf_levels = [1e-3 1e-4 1e-6];             % levels of the quantile comparison
 n_fft = 2^15;                               % points of the FFT inversion
@@ -40,17 +38,15 @@ beff_rows = [];
 quantile_rows = [];
 for c = 1:numel(schemes)
     if eepn.theory.compensation_order(schemes{c}) >= 2
-        N_coarse_case = N_coarse_AF;
         multipliers = B_multipliers(B_multipliers <= AF_max_multiplier);
     else
-        N_coarse_case = N_coarse;
         multipliers = B_multipliers;
     end
-    A_coarse = eepn.theory.gram_matrix(schemes{c}, N_coarse_case);
-    K = N_CD/(N_coarse_case + 1);           % spectral scale factor N_CD/N'_CD
+    A_coarse = eepn.theory.gram_matrix(schemes{c}, N_coarse);
+    K = N_CD/(N_coarse + 1);                % spectral scale factor N_CD/N'_CD
 
     for j = 1:numel(multipliers)
-        B_coarse = max(round(multipliers(j)*(N_coarse_case + 1)), 1);
+        B_coarse = max(round(multipliers(j)*(N_coarse + 1)), 1);
         B = round(K*B_coarse);
         w = eepn.theory.block_eigenvalues(A_coarse, K, B_coarse);
         beff_rows(end+1, :) = [c, multipliers(j), B, sum(w)^2/(2*sum(w.^2))]; %#ok<SAGROW>
@@ -118,7 +114,7 @@ if save_results
     written_files = [written_files, {'satt_beff.csv', 'satt_awgn_quantiles.csv'}];
     parameters = struct('schemes', {schemes}, 'case_numbers_in_csv', 'index into schemes', ...
         'B_multipliers', B_multipliers, 'AF_max_multiplier', AF_max_multiplier, ...
-        'N_coarse', N_coarse, 'N_coarse_AF', N_coarse_AF, 'awgn_ratios', awgn_ratios, ...
+        'N_coarse', N_coarse, 'awgn_ratios', awgn_ratios, ...
         'ccdf_levels', ccdf_levels, 'n_fft', n_fft, 'num_export_points', num_export_points);
     eepn.io.write_run_info(out_dir, mfilename('fullpath'), parameters, cfg, written_files);
 end

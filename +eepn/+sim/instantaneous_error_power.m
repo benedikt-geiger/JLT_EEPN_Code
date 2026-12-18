@@ -4,9 +4,10 @@ function error_power = instantaneous_error_power(cfg, schemes, mode)
 %   (generate_received_symbols, global random stream; cfg.Tx_symbols may preset the symbols) and
 %   returns a cell with one column vector per scheme of |e_l|^2 = |y_l - x_l|^2 after
 %   eepn.rx.compensate(..., schemes{s}, mode), without the cfg.discard_symbols_analysis symbols at
-%   both ends. All schemes see the same LO phase and the same symbols.
+%   both ends. All schemes see the same LO phase and the same symbols. With cfg.linewidth_Tx > 0 the
+%   transmitter phase noise is part of the chain (see eepn.rx.compensate).
 
-    [chain.Rx, chain.Tx, chain.Rx_phi, chain.Rx_up] = generate_received_symbols(cfg);
+    [chain.Rx, chain.Tx, chain.Rx_phi, chain.Rx_up, chain.Tx_phi] = generate_received_symbols(cfg);
     discard = cfg.discard_symbols_analysis;
     error_power = cell(1, numel(schemes));
     for s = 1:numel(schemes)

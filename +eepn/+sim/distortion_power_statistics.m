@@ -12,6 +12,7 @@ function stats = distortion_power_statistics(cfg, schemes, modes, seed, threshol
 %     2 + m         simulation in modes{m}: moving variance of the EEPN-induced error e_l = y_l - x_l
 %                   over the same block (estimate_moving_error_power); averaging the instantaneous
 %                   EEPN error power over the block removes the data-induced fluctuation
+%   With cfg.linewidth_Tx > 0 the transmitter phase noise is part of the chain (eepn.rx.compensate).
 %   Model kinds include cfg.system_noise_power. LO-PC exists only genie-aided; its other simulation
 %   kinds stay NaN. Only counts and sums are returned, so nothing proportional to the number of
 %   symbols outlives the call (memory per parfor worker).
@@ -23,7 +24,7 @@ function stats = distortion_power_statistics(cfg, schemes, modes, seed, threshol
     trim = @(x) x(discard+1:end-discard);
     block_length = cfg.block_length_SNR_evaluation;
 
-    [chain.Rx, chain.Tx, chain.Rx_phi, chain.Rx_up] = generate_received_symbols(cfg);
+    [chain.Rx, chain.Tx, chain.Rx_phi, chain.Rx_up, chain.Tx_phi] = generate_received_symbols(cfg);
 
     num_schemes = numel(schemes);
     num_kinds = 2 + numel(modes);
