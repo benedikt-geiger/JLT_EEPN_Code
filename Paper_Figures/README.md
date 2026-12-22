@@ -62,13 +62,14 @@ Numbers from `eepn_jlt_shared/paper.aux` (build of 2026-12-13); all figures are 
 | 18 | `fig:block:awgn` | `block_awgn_pdf` | `data/awgn_pdf/` | `plot_awgn_combination_pdf.m` (N' = 52) |
 | 19 | `fig:realization:block_snr` | `realization_block_snr` | `data/realization/block_snr_*.csv`, `block_snr_sim/` | theory: `export_realization_theory_for_paper.m` (N' = 52); markers: `smoke_realization_block_snr.m`, `long_realization_block_snr.m` |
 | 20 | `fig:block:satt` | `block_satterthwaite` | `data/blocklength/` | `export_satterthwaite_awgn_for_paper.m` (N' = 52), then `plot_satterthwaite_figures.m` |
-| 21 | `fig:block:satt_awgn` | `block_satterthwaite_awgn` | `data/blocklength/` | as #20 |
+| 21 | `fig:block:snr_loss` | `block_snr_loss` | `data/snr_loss/` | `export_snr_loss_for_paper.m` (N' = 52, P = 8: N' = 104) |
 
 ## Commented out in the paper
 
 | Label | File in paper | Data | Script |
 |---|---|---|---|
 | `fig:TGN:weight_power` | `tikz/weight_power.tex` | `data/weight_power/` | `export_weight_power_for_paper.m` |
+| `fig:block:satt_awgn` | `tikz/block_satterthwaite_awgn.tex` | `data/blocklength/` | as #20 |
 
 ## Not included in the paper
 
