@@ -19,7 +19,7 @@ save_results = false;   % set to true only to overwrite the exported data, then 
 out_dir = eepn.io.export_folder('snr_loss');
 
 schemes = {'CPR', 'TR', 'AF8'};             % paper Tab. II; AF<P> = compensation of order P
-N_coarse = [52 52 104];                     % coarse-grid increments N' per scheme; finer for the higher order
+N_coarse = [52 52 52];                      % coarse grid: N' = 52 increments, N'_CD = 53 samples, per scheme
 B_multipliers = 2.^(0:0.5:6);               % block length B in multiples of N_CD
 cdf_level = 1e-3;                           % CDF of the block SNR at which the SNR loss is evaluated
 n_fft = 2^15;                               % points of the FFT inversion
