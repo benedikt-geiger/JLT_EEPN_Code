@@ -2,7 +2,7 @@ function A = gram_matrix(scheme, N)
 %GRAM_MATRIX Gram matrix A of the EEPN distortion power for one compensation scheme.
 %   A = eepn.theory.gram_matrix(scheme, N) returns the N x N matrix A = H'*H/N_CD with
 %   sigma2_EEPN,l = Delta_phi'*A*Delta_phi, where Delta_phi holds the N phase increments of the CD
-%   window and H is the residual map of the scheme (paper Sec. VI). scheme is a name of
+%   window and H is the residual map of the scheme (paper App. A). scheme is a name of
 %   eepn.theory.compensation_order ('LOPC', 'CPR', 'TR', 'AF<P>'). N is the paper N = cfg.CD_memory;
 %   the window has N_CD = N + 1 samples.
 
@@ -17,7 +17,7 @@ end
 
 function H = lo_phase_cancellation_residual_map(N)
 % LO phase cancellation removes the phase at the window centre, so the residual phase at offset k
-% is the sum of the increments between the centre and k (paper App. D).
+% is the sum of the increments between the centre and k (paper App. B).
     M = N/2;
     upper_ones = triu(ones(M));
     H = [upper_ones, zeros(M); zeros(1, N); zeros(M), -upper_ones.'];

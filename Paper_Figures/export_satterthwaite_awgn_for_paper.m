@@ -8,6 +8,8 @@
 %
 %   Export: satt_awgn_<case>_B<mult>_s<s>.csv (PowerNorm = power/total mean; PDF and CCDF of
 %   exact, satt_sum, satt_conv, awgn), satt_beff.csv, satt_awgn_quantiles.csv, run_info_<script>.json.
+%   The CPR curves without AWGN also contain CCDF_satt175, the approximation drawn in fig:block:satt with
+%   B_eff(B) = 7/4*B/N_CD for B >> N_CD (paper eq. satterthwaite:beff_long, Tab. V).
 
 clear; close all;
 addpath('..'); addpath('../configs');
@@ -71,6 +73,10 @@ for c = 1:numel(schemes)
                            cmp.pdf_satt_sum(keep)*m, cmp.ccdf_satt_sum(keep), ...
                            cmp.pdf_satt_conv(keep)*m, cmp.ccdf_satt_conv(keep), ...
                            cmp.pdf_awgn(keep)*m, cmp.ccdf_awgn(keep)];
+            if strcmp(schemes{c}, 'CPR') && s == 0 && multipliers(j) >= 1
+                B_eff_long = 7/4*multipliers(j);
+                curve_table(:, end+1) = gammainc(B_eff_long*curve_table(:, 1), B_eff_long, 'upper'); %#ok<SAGROW>
+            end
             curves(end+1, :) = {schemes{c}, multipliers(j), s, curve_table}; %#ok<SAGROW>
         end
     end
@@ -103,9 +109,11 @@ if save_results
     written_files = {};
     for r = 1:size(curves, 1)
         file_name = sprintf('satt_awgn_%s_B%g_s%g.csv', curves{r, 1}, curves{r, 2}, curves{r, 3});
-        eepn.io.write_csv(fullfile(out_dir, file_name), ...
-            'PowerNorm,PDF_exact,CCDF_exact,PDF_satt_sum,CCDF_satt_sum,PDF_satt_conv,CCDF_satt_conv,PDF_awgn,CCDF_awgn', ...
-            curves{r, 4});
+        header = 'PowerNorm,PDF_exact,CCDF_exact,PDF_satt_sum,CCDF_satt_sum,PDF_satt_conv,CCDF_satt_conv,PDF_awgn,CCDF_awgn';
+        if size(curves{r, 4}, 2) == 10
+            header = [header ',CCDF_satt175']; %#ok<AGROW>
+        end
+        eepn.io.write_csv(fullfile(out_dir, file_name), header, curves{r, 4});
         written_files{end+1} = file_name; %#ok<SAGROW>
     end
     eepn.io.write_csv(fullfile(out_dir, 'satt_beff.csv'), 'Case,B_over_NCD,B,Beff', beff_rows);

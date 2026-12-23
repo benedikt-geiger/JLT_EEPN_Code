@@ -1,5 +1,5 @@
 function [psd, autocovariance] = fdpe_component_psd(sigma2_ph, basis, orders, nu, T_sym)
-%FDPE_COMPONENT_PSD Exact PSD of the FDPE components b_{l,p} of order p >= 1 (paper Sec. III).
+%FDPE_COMPONENT_PSD Exact PSD of the FDPE components b_{l,p} of order p >= 1 (paper Sec. IV-B).
 %   [psd, autocovariance] = eepn.theory.fdpe_component_psd(sigma2_ph, basis, orders, nu, T_sym)
 %   The component of order p is the LO phase filtered with the sampled orthonormal polynomial
 %   psi_p over the CD window (basis from eepn.theory.orthonormal_polynomial_basis); for p >= 1 it

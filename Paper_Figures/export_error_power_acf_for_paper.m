@@ -1,15 +1,16 @@
 %EXPORT_ERROR_POWER_ACF_FOR_PAPER ACF and PSD of the instantaneous EEPN error power |e_l|^2 for the
-%compensation schemes of paper Tab. II (fig:instantaneous:acf, fig:statistics:psd; Sec. VIII-A).
+%compensation schemes of paper Tab. II (fig:instantaneous:acf, fig:statistics:psd; Sec. IX-A).
 %
 %   Theory      R(dl) = E^2 + C(dl) + J(dl): autocovariance C of the EEPN distortion power exact
 %               (eepn.theory.exact_autocovariance), ACF J of the data-induced fluctuation of the
 %               instantaneous EEPN error power by Monte Carlo over LO phase windows (Gaussian
 %               symbols), scaled so that J(0) = E^2 + C(0) exactly (control variate)
-%   Simulation  full chain with Gaussian symbols and genie-aided receivers; per run the ACF of
-%               |e_l|^2 (centred and raw) and its Welch PSD
+%   Simulation  full chain with Gaussian symbols and genie-aided receivers (paper Tab. III); ACF of
+%               |e_l|^2 (centred and raw) averaged over the runs acf_seeds, 95 % confidence interval of the
+%               raw ACF over these runs, Welch PSD averaged over the runs psd_seeds
 %   PSDs of theory and simulation are averaged over the same logarithmic frequency bins.
 %
-%   Export per scheme: _acf_simulation, _acf_theory (Lag,NormACF[,NormC,NormJ]; NormACF = (C+J)/E^2),
+%   Export per case (LOPC, CPR, TR, AF; AF: P = 8): _acf_simulation, _acf_theory (Lag,NormACF[,NormC,NormJ]; NormACF = (C+J)/E^2),
 %   _raw_acf and _acf_lonorm (R(dl), raw and divided by E_LO^2), _psd_simulation, _psd_theory
 %   (S/(sigma_ph^4 N_CD^2 tau_CD) over nu*tau_CD), _psd_lonorm_* (S/(E_LO^2 tau_CD)); run_info_<script>.json.
 %   E_LO = mean EEPN distortion power of LO-PC.
@@ -20,23 +21,25 @@ addpath('..'); addpath('../configs');
 save_results = false;   % set to true only to overwrite the exported data, then back to false
 
 %% Parameters
-run_profile = 'smoke';                      % 'smoke' (about 1 min) | 'production'
+run_profile = 'smoke';                      % 'smoke' (about 1 min) | 'production' (about 15 min)
 switch run_profile
     case 'smoke'
-        num_runs = 1; num_symbols = 1e6; num_J_windows = 400;
+        acf_seeds = 1001; psd_seeds = 1001; num_symbols = 1e6; num_J_windows = 400;
     case 'production'
-        num_runs = 8; num_symbols = 2e6; num_J_windows = 800;
+        acf_seeds = 1001:1064; psd_seeds = 12:19; num_symbols = 2e6; num_J_windows = 800;   % one seed per run
     otherwise
         error('Unknown run_profile "%s".', run_profile);
 end
-out_dir = eepn.io.export_folder('error_power_acf', run_profile);   % eepn_jlt_shared/data only for 'production'
+out_dir = eepn.io.export_folder('error_power_acf_4cases', run_profile);   % eepn_jlt_shared/data only for 'production'
 
 schemes = {'LOPC', 'CPR', 'TR', 'AF8'};     % paper Tab. II; AF<P> = compensation of order P
-seed = 11;
+file_prefixes = {'LOPC', 'CPR', 'TR', 'AF'};   % as read by the TikZ files
+J_seed = 11;                                % Monte Carlo of J
 J_batch_size = 200;
 
 cfg = system_config('Terrestrial');         % physical system, noise-free: isolates EEPN
 cfg = paper_receiver_config(cfg);
+cfg = realization_receiver_config(cfg);     % receiver of paper Tab. III
 cfg.num_transmission_symbols = num_symbols;
 cfg = init_parameter(cfg);
 % At least one filter block: the overlap-add filter leaves the first and last block half empty.
@@ -66,7 +69,7 @@ mean_theory = zeros(1, num_schemes);
 for s = 1:num_schemes
     [C(:, s), mean_theory(s)] = eepn.theory.exact_autocovariance(cfg, schemes{s});
 end
-rng(seed);                                  % the Monte Carlo of J and the simulation share this stream
+rng(J_seed, 'twister');
 J = eepn.sim.data_induced_acf(sigma2_ph, N_CD, schemes, lags_J, num_J_windows, J_batch_size);
 J = J./J(1, :).*(mean_theory.^2 + C(1, :)); % control variate: J(0) = E{sigma^4} = E^2 + C(0) exactly (kappa = 2)
 
@@ -86,25 +89,35 @@ for s = 1:num_schemes
 end
 
 %% Simulation
+run_seeds = union(psd_seeds, acf_seeds);
+num_acf_runs = numel(acf_seeds);
 acf_simulation = zeros(numel(lags_exp), num_schemes);
-raw_acf_runs = zeros(numel(lags_lin), num_schemes, num_runs);
+raw_acf_runs = zeros(numel(lags_lin), num_schemes, num_acf_runs);
 psd_welch = zeros(nfft/2 + 1, num_schemes);
-mean_simulation = zeros(num_runs, num_schemes);
-for r = 1:num_runs
+mean_simulation = zeros(numel(run_seeds), num_schemes);
+for r = 1:numel(run_seeds)
+    acf_run = find(acf_seeds == run_seeds(r));      % empty: this run only enters the PSD
+    is_psd_run = ismember(run_seeds(r), psd_seeds);
+    rng(run_seeds(r), 'twister');
     cfg.Tx_symbols = (randn(num_symbols, 1) + 1j*randn(num_symbols, 1))/sqrt(2);   % Gaussian symbols, kappa = 2
     error_power = eepn.sim.instantaneous_error_power(cfg, schemes, 'genie');
     for s = 1:num_schemes
         mean_simulation(r, s) = mean(error_power{s});
         fluctuation = error_power{s} - mean_simulation(r, s);
-        acf_simulation(:, s) = acf_simulation(:, s) + ...
-            eepn.stats.autocorrelation_estimate(fluctuation, lags_exp).'/mean_simulation(r, s)^2/num_runs;
-        raw_acf_runs(:, s, r) = eepn.stats.autocorrelation_estimate(error_power{s}, lags_lin);
-        two_sided = pwelch(fluctuation, hann(welch_segment, 'periodic'), welch_segment/2, nfft, cfg.symbol_rate, 'twosided');
-        psd_welch(:, s) = psd_welch(:, s) + two_sided(1:nfft/2+1)/num_runs;
+        if ~isempty(acf_run)
+            acf_simulation(:, s) = acf_simulation(:, s) + ...
+                eepn.stats.autocorrelation_estimate(fluctuation, lags_exp).'/mean_simulation(r, s)^2/num_acf_runs;
+            raw_acf_runs(:, s, acf_run) = eepn.stats.autocorrelation_estimate(error_power{s}, lags_lin);
+        end
+        if is_psd_run
+            two_sided = pwelch(fluctuation, hann(welch_segment, 'periodic'), welch_segment/2, nfft, cfg.symbol_rate, 'twosided');
+            psd_welch(:, s) = psd_welch(:, s) + two_sided(1:nfft/2+1)/numel(psd_seeds);
+        end
     end
+    fprintf('Run %d/%d done\n', r, numel(run_seeds));
 end
 R_simulation = mean(raw_acf_runs, 3);
-R_confidence = 1.96*std(raw_acf_runs, 0, 3)/sqrt(num_runs);
+R_confidence = tinv(0.975, num_acf_runs - 1)*std(raw_acf_runs, 0, 3)/sqrt(num_acf_runs);   % NaN for a single run
 fprintf('Mean instantaneous EEPN error power, simulation / theory (%s): %s\n', strjoin(schemes, ', '), ...
     mat2str(mean(mean_simulation, 1)./mean_theory, 4));
 
@@ -146,7 +159,7 @@ if save_results
                      R_simulation(:, s), R_simulation(:, s) - R_confidence(:, s), R_simulation(:, s) + R_confidence(:, s)];
         raw_header = 'Lag,R_theory,RminusJ_theory,Plateau,R_sim,R_sim_lo,R_sim_hi';
         psd_theory_table = [x_bins, psd_C(:, s) + psd_J(:, s), psd_C(:, s), psd_J(:, s)];
-        prefix = schemes{s};
+        prefix = file_prefixes{s};
         eepn.io.write_csv(fullfile(out_dir, [prefix '_acf_lonorm.csv']), raw_header, [lags_lin, raw_table/E_LO_squared]);
         eepn.io.write_csv(fullfile(out_dir, [prefix '_raw_acf.csv']), raw_header, [lags_lin, raw_table]);
         eepn.io.write_csv(fullfile(out_dir, [prefix '_acf_simulation.csv']), 'Lag,NormACF', [lags_exp, acf_simulation(:, s)]);
@@ -161,8 +174,8 @@ if save_results
         written_files = [written_files, strcat(prefix, {'_acf_lonorm.csv', '_raw_acf.csv', '_acf_simulation.csv', ...
             '_acf_theory.csv', '_psd_simulation.csv', '_psd_theory.csv', '_psd_lonorm_simulation.csv', '_psd_lonorm_theory.csv'})]; %#ok<AGROW>
     end
-    parameters = struct('run_profile', run_profile, 'num_runs', num_runs, 'num_symbols', num_symbols, ...
-        'num_J_windows', num_J_windows, 'seed', seed, 'schemes', {schemes}, 'mode', 'genie', 'symbols', 'Gaussian (kappa = 2)', ...
+    parameters = struct('run_profile', run_profile, 'acf_seeds', acf_seeds, 'psd_seeds', psd_seeds, 'num_symbols', num_symbols, ...
+        'num_J_windows', num_J_windows, 'J_seed', J_seed, 'schemes', {schemes}, 'mode', 'genie', 'symbols', 'Gaussian (kappa = 2)', ...
         'welch', sprintf('Hann, %d samples, 50 %% overlap, nfft = %d', welch_segment, nfft), ...
         'normalization', 'NormACF = (R - E^2)/E^2; NormPSD = S/(sigma_ph^4 N_CD^2 tau_CD); lonorm: R/E_LO^2, S/(E_LO^2 tau_CD)');
     summary = struct('mean_theory', mean_theory, 'mean_simulation', mean(mean_simulation, 1));

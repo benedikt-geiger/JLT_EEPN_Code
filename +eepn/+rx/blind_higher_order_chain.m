@@ -5,7 +5,7 @@ function compensated_symbols = blind_higher_order_chain(received_symbols, transm
 %   these decisions in place of the transmitted symbols, and cfg.full_compensation_blind_feedback_rounds
 %   times new decisions are taken from the compensated symbols and the estimate is repeated.
 %   transmitted_symbols are used only to resolve the phase ambiguity.
-%   With cfg.full_compensation_realization = 'components' (paper Sec. IX), the chain is the 'blind'
+%   With cfg.full_compensation_realization = 'components' (paper Sec. VII-B), the chain is the 'blind'
 %   mode of full_compensation.m. Otherwise the former realization runs: data-aided full
 %   compensation ('xcorr_fft') with the decisions, default one feedback round.
 

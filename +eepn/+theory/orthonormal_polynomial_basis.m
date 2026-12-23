@@ -1,7 +1,7 @@
 function basis = orthonormal_polynomial_basis(N_CD, P, x)
 %ORTHONORMAL_POLYNOMIAL_BASIS Unit-norm sampled polynomials psi_p, p = 0..P, on the CD window.
 %   basis = eepn.theory.orthonormal_polynomial_basis(N_CD, P) returns the N_CD x (P+1) matrix
-%   whose column p+1 is the unit-norm vector psi_p of the paper (Sec. III and VI), sampled at the
+%   whose column p+1 is the unit-norm vector psi_p of the paper (Sec. IV-A), sampled at the
 %   N_CD window offsets k = -M..M, M = (N_CD-1)/2, with positive leading coefficient.
 %   N_CD is the number of phase samples in the CD window (cfg.CD_memory + 1, odd).
 %   basis = eepn.theory.orthonormal_polynomial_basis(N_CD, P, x) evaluates the same polynomials

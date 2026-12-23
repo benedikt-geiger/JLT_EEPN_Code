@@ -6,7 +6,7 @@
 %              (spherical-Bessel zeros)
 %   Eigenvalues unscaled by sigma_ph^2; LambdaNorm = lambda_i / (E{sigma2_EEPN,l}/sigma_ph^2 of LO-PC).
 %
-%   Export: <scheme>_numerical.csv and <scheme>_theory.csv (Index,Lambda,LambdaNorm, descending)
+%   Export: <case>_numerical.csv and <case>_theory.csv (Index,Lambda,LambdaNorm, descending)
 %   and run_info_<script>.json.
 
 clear; close all;
@@ -18,6 +18,7 @@ save_results = false;   % set to true only to overwrite the exported data, then 
 out_dir = eepn.io.export_folder('eigenvalues');
 
 schemes = {'LOPC', 'CPR', 'TR', 'AF8'};     % paper Tab. II; AF<P> = compensation of order P
+file_prefixes = {'LOPC', 'CPR', 'TR', 'AF'};   % as read by the TikZ file
 num_eigenvalues = 30;                       % leading eigenvalues per scheme
 
 cfg = system_config('Terrestrial');
@@ -61,11 +62,11 @@ if save_results
     if ~isfolder(out_dir), mkdir(out_dir); end
     written_files = {};
     for s = 1:num_schemes
-        eepn.io.write_csv(fullfile(out_dir, [schemes{s} '_numerical.csv']), 'Index,Lambda,LambdaNorm', ...
+        eepn.io.write_csv(fullfile(out_dir, [file_prefixes{s} '_numerical.csv']), 'Index,Lambda,LambdaNorm', ...
             [index, lambda_numerical(:, s), lambda_numerical(:, s)/mean_LOPC]);
-        eepn.io.write_csv(fullfile(out_dir, [schemes{s} '_theory.csv']), 'Index,Lambda,LambdaNorm', ...
+        eepn.io.write_csv(fullfile(out_dir, [file_prefixes{s} '_theory.csv']), 'Index,Lambda,LambdaNorm', ...
             [index, lambda_derived(:, s), lambda_derived(:, s)/mean_LOPC]);
-        written_files = [written_files, strcat(schemes{s}, {'_numerical.csv', '_theory.csv'})]; %#ok<AGROW>
+        written_files = [written_files, strcat(file_prefixes{s}, {'_numerical.csv', '_theory.csv'})]; %#ok<AGROW>
     end
     parameters = struct('schemes', {schemes}, 'num_eigenvalues', num_eigenvalues, ...
         'numerical', 'eigs of A = H''H/N_CD, matrix-free A*x, tolerance 1e-13', ...

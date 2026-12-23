@@ -1,5 +1,5 @@
 function lambda = block_eigenvalues(A_coarse, K, B_coarse)
-%BLOCK_EIGENVALUES Eigenvalues of the block Gram matrix Abar(B) from the coarse grid (paper Sec. VII-B).
+%BLOCK_EIGENVALUES Eigenvalues of the block Gram matrix Abar(B) from the coarse grid (paper Sec. IX-B).
 %   lambda = eepn.theory.block_eigenvalues(A_coarse, K, B_coarse) returns K times the nonzero
 %   eigenvalues of Abar'(B') = eepn.theory.block_gram_matrix(A_coarse, B_coarse) as a column vector,
 %   unscaled by sigma_ph^2. A_coarse is the Gram matrix A' on the coarse grid with N'_CD samples,

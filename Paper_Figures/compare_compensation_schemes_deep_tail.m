@@ -11,8 +11,8 @@
 %   The CCDFs are pooled over M independent replications on a threshold grid fixed by the theory;
 %   the band is a bootstrap over the replications.
 %
-%   Export to eepn_jlt_shared/data/ccdf_distortion_power: <scheme>_<kind>.csv (Power,CCDF,CCDF_lo,CCDF_hi)
-%   with kind model, model_block, simulation (genie-aided) or <mode>; <scheme>_theory.csv (Power,CCDF);
+%   Export to eepn_jlt_shared/data/ccdf_distortion_power: <case>_<kind>.csv (Power,CCDF,CCDF_lo,CCDF_hi)
+%   with kind model, model_block, simulation (genie-aided) or <mode>; <case>_theory.csv (Power,CCDF);
 %   run_info_<script>.json.
 
 clear; close all;
@@ -35,6 +35,7 @@ end
 out_dir = eepn.io.export_folder('ccdf_distortion_power', run_profile);   % eepn_jlt_shared/data only for 'production'
 
 schemes = {'LOPC', 'CPR', 'TR', 'AF8'};     % paper Tab. II; AF<P> = compensation of order P
+file_prefixes = {'LOPC', 'CPR', 'TR', 'AF'};   % as read by the TikZ file
 modes = {'genie', 'blind'};                 % receiver realization: 'genie' | 'data_aided' | 'blind'
 linewidth_Tx_over_LO = 0;                   % transmitter linewidth Delta nu_Tx relative to the LO linewidth (0: none)
 
@@ -50,7 +51,7 @@ cfg = init_parameter(cfg);
 cfg.discard_symbols_analysis = max(2*cfg.CD_memory, cfg.compensation_block_length);
 
 % Curves per scheme: the two model curves, then one simulation per mode. File names as read by the
-% paper figure: <scheme>_simulation.csv (genie-aided), <scheme>_<mode>.csv (other modes).
+% paper figure: <case>_simulation.csv (genie-aided), <case>_<mode>.csv (other modes).
 kind_names = [{'model', 'model_block'}, modes];
 kind_names(strcmp(kind_names, 'genie')) = {'simulation'};
 num_schemes = numel(schemes);
@@ -123,13 +124,13 @@ if save_results
             if isempty(curves{s, k}), continue; end
             curve = curves{s, k};
             keep = curve.reliable;
-            file_name = sprintf('%s_%s.csv', schemes{s}, kind_names{k});
+            file_name = sprintf('%s_%s.csv', file_prefixes{s}, kind_names{k});
             eepn.io.write_csv(fullfile(out_dir, file_name), 'Power,CCDF,CCDF_lo,CCDF_hi', ...
                 [thresholds(keep, s), curve.ccdf(keep), curve.ccdf_lo(keep), curve.ccdf_hi(keep)]);
             written_files{end+1} = file_name; %#ok<SAGROW>
         end
         keep = isfinite(ccdf_theory(:, s)) & ccdf_theory(:, s) > 0;
-        file_name = sprintf('%s_theory.csv', schemes{s});
+        file_name = sprintf('%s_theory.csv', file_prefixes{s});
         eepn.io.write_csv(fullfile(out_dir, file_name), 'Power,CCDF', [thresholds(keep, s), ccdf_theory(keep, s)]);
         written_files{end+1} = file_name; %#ok<SAGROW>
     end

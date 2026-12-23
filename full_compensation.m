@@ -101,7 +101,7 @@ function [Rx_symbols_full, EEPN_power, phase_fit] = full_compensation(Rx_symbols
 %                     asymmetry is a target for future refinement, not a
 %                     blocker.
 %
-%   cfg.full_compensation_realization = 'components' (paper Sec. IX; set by
+%   cfg.full_compensation_realization = 'components' (paper Sec. VII-B; set by
 %   configs/realization_receiver_config.m) replaces all of the above by one
 %   realization: the FDPE components b_{l,p}, p = 1..P, in the orthonormal
 %   basis psi_p (eepn.theory.orthonormal_polynomial_basis) and one common
@@ -208,7 +208,7 @@ function [Rx_symbols_full, EEPN_power, phase_fit] = full_compensation(Rx_symbols
 end
 
 function [Rx_symbols_full, components] = local_components_realization(Rx_symbols, Tx_symbols, Rx_phi, cfg, order)
-%LOCAL_COMPONENTS_REALIZATION Compensation of order P via the FDPE components b_{l,p} (paper Sec. IX).
+%LOCAL_COMPONENTS_REALIZATION Compensation of order P via the FDPE components b_{l,p} (paper Sec. VII-B).
 %   All modes share one compensator (apply_fdpe_component_filter); they differ only in how the
 %   components are obtained: from the LO phase (genie), from the transmitted symbols (data-aided),
 %   or from decisions (blind). components returns the components used in the last compensation.

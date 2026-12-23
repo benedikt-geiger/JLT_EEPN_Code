@@ -1,5 +1,5 @@
 function cfg = realization_receiver_config(cfg)
-%REALIZATION_RECEIVER_CONFIG Estimator settings of the realized (data-aided and blind) compensation, paper Sec. IX.
+%REALIZATION_RECEIVER_CONFIG Estimator settings of the realized (data-aided and blind) compensation, paper Sec. VII-B, Tab. III.
 %   cfg = realization_receiver_config(cfg) adds to cfg the window lengths, numbers of correlation lags
 %   and iteration counts of the data-aided and blind estimators of CPR and of the compensation of
 %   order P >= 1, and the compensation filter of the realization (241 taps, update every 128 symbols).

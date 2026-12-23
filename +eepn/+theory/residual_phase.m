@@ -6,7 +6,7 @@ function residual = residual_phase(window_phases, center_phase, P, basis)
 %   P              compensation order; NaN selects LO phase cancellation
 %   basis          N_CD x (P_max+1) from eepn.theory.orthonormal_polynomial_basis, P <= P_max
 %   LO phase cancellation subtracts phi_l; compensation of order P subtracts the least-squares
-%   polynomial fit of degree P (paper Sec. VI).
+%   polynomial fit of degree P (paper Sec. VI-B).
 
     if isnan(P)
         residual = window_phases - center_phase;

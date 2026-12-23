@@ -8,7 +8,7 @@
 %               realizations (seeds_CPR) than the orders P >= 1 (seeds). Mean instantaneous EEPN error power over
 %               the realizations (no AWGN, so it estimates the mean EEPN distortion power), 95 % confidence interval
 %   Theory      mean EEPN distortion power of LO-PC (reference) and of each order, sigma_ph^2 times the sum of
-%               the derived eigenvalues (paper Tab. III, eq. TGN:mean_order)
+%               the derived eigenvalues (paper Tab. IV, eq. TGN:mean_order)
 %   All powers are normalized to the mean EEPN distortion power of LO-PC; SNR = -10*log10 of the absolute power.
 %
 %   Export: window_<scheme>.csv (Window,PowerNorm,PowerNormLo,PowerNormHi,SNRdB,SNRlodB,SNRhidB),

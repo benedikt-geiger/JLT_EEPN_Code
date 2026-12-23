@@ -1,7 +1,7 @@
 function realization = realization_block_error_power(seed, cfg, schemes, modes, B)
 %REALIZATION_BLOCK_ERROR_POWER Block-averaged EEPN error power of one chain realization for every scheme and mode.
 %   realization = eepn.sim.realization_block_error_power(seed, cfg, schemes, modes, B)
-%   seed     seed of the chain realization (rng(seed) before generate_received_symbols)
+%   seed     seed of the chain realization (rng(seed, 'threefry') before generate_received_symbols)
 %   cfg      system and receiver configuration (with AWGN, cfg.block_length_SNR_evaluation = 1)
 %   schemes  e.g. {'CPR', 'TR', 'AF8'} (eepn.theory.compensation_order); modes e.g. {'genie', 'blind'}
 %   B        block length in symbols
@@ -13,7 +13,7 @@ function realization = realization_block_error_power(seed, cfg, schemes, modes, 
 %   realization.num_samples(s, m)        number of evaluated symbols
 %   Paper Sec. IX (fig:realization:block_snr).
 
-    rng(seed);
+    rng(seed, 'threefry');      % default generator of the parfor workers; the client gives the same realization
     [chain.Rx, chain.Tx, chain.Rx_phi, chain.Rx_up] = generate_received_symbols(cfg);
     num_schemes = numel(schemes);
     num_modes = numel(modes);

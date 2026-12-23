@@ -9,6 +9,9 @@
 %               and the PSD of b_{l,1} above nu_TR (eepn.theory.fdpe_component_continuum_psd, p = 1)
 %   Powers normalized by 2 pi Delta_nu tau_CD, PSDs by Delta_nu tau_CD^2, frequencies as nu*tau_CD.
 %
+%   Quick check of all three receiver modes; the paper data come from export_timing_offset_psd_for_paper.m
+%   (jitter PSD) and export_timing_recovery_snr_for_paper.m (tracking).
+%
 %   Export: tr_ff_sweep.csv, tr_ff_reference.csv, tr_ff_jitter_psd_<cut-off>.csv and run_info_<script>.json.
 
 clear; close all;

@@ -2,7 +2,7 @@ function components = estimate_fdpe_components_xcorr(Rx_symbols, reference_symbo
 %ESTIMATE_FDPE_COMPONENTS_XCORR Data-aided (or decision-directed) estimate of the FDPE components 1..P.
 %   components = estimate_fdpe_components_xcorr(Rx_symbols, reference_symbols, order0_phase, cfg, P)
 %   returns an N x (P+1) matrix: column 1 is order0_phase (the CPR estimate of the mean phase),
-%   columns 2..P+1 the estimated components of order 1..P (paper Sec. IX-A, system identification):
+%   columns 2..P+1 the estimated components of order 1..P (paper Sec. VII-B, system identification):
 %     1. derotate the received symbols by order0_phase,
 %     2. per estimation window of cfg.full_compensation_estimation_window symbols (N_est), started
 %        every cfg.full_compensation_estimation_hop symbols: cross-correlation with the reference

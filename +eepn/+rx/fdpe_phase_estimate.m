@@ -7,7 +7,7 @@ function phase = fdpe_phase_estimate(derotated_symbols, reference_symbols, windo
 %   N_est               number of symbols per estimation window
 %   Q                   number of one-sided correlation lags
 %   phase(j, w)         arg of the DFT of the cross-correlation (lags -Q..Q) of window w at the frequency
-%                       f = (j-Q-1)*R_sym/(2Q+1), i.e. the estimated FDPE theta^FDPE(f) (paper Sec. V-A, IX-A).
+%                       f = (j-Q-1)*R_sym/(2Q+1), i.e. the estimated FDPE theta^FDPE(f) (paper Sec. VII-B).
 %   Used by full_compensation.m ('components' realization, via estimate_fdpe_components_xcorr) and by
 %   Paper_Figures/export_phase_examples_for_paper.m.
 

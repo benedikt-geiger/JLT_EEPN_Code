@@ -41,6 +41,7 @@ end
 
 function test_block_average_and_log_bin_average(testCase)
     verifyEqual(testCase, eepn.stats.block_average((1:7).', 3), [2; 5]);
+    verifyEqual(testCase, eepn.stats.block_average((1:7).', 3, 2), [2; 4; 6]);   % sliding blocks
     x = (1:10).';
     [centers, averages] = eepn.stats.log_bin_average(x, [x, 2*x], [1 3 30 100]);
     verifyEqual(testCase, centers, sqrt([3; 90]));             % the empty bin [30, 100) is dropped
